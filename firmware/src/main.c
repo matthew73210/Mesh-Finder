@@ -62,18 +62,20 @@ static atomic_t advert_drops;
 static bool sleep_requested;
 static uint32_t rejected_adverts;
 
-enum screen_page { PAGE_NODES, PAGE_STATUS, PAGE_ACTIONS, PAGE_TARGETS };
-enum screen_action { ACTION_DISCOVER, ACTION_PING, ACTION_SLEEP, ACTION_COUNT };
+enum screen_page { PAGE_NODES, PAGE_STATUS, PAGE_DISCOVER, PAGE_PING, PAGE_SLEEP };
 enum button_action { BUTTON_NEXT, BUTTON_SELECT };
+
+#define USER_HOLD_MS DT_PROP(DT_ALIAS(survey_button_events), long_delay_ms)
 
 K_MSGQ_DEFINE(button_actions, sizeof(enum button_action), 8, 4);
 static atomic_t button_held;
 static atomic_t button_activity;
+static atomic_t button_started_ms;
+static atomic_t button_confirmed;
 
 static struct {
 	enum screen_page page;
 	enum screen_page normal_page;
-	enum screen_action action;
 	size_t target_count;
 	size_t target_index;
 	uint8_t target_keys[DISCOVERY_CAPACITY][MESHCORE_KEY_BYTES];
@@ -103,8 +105,14 @@ static void page_button(struct input_event *event, void *user_data)
 {
 	ARG_UNUSED(user_data);
 
-	if (event->type != INPUT_EV_KEY || event->value != 0 ||
+	if (event->type != INPUT_EV_KEY ||
 	    (event->code != INPUT_KEY_A && event->code != INPUT_KEY_ENTER)) {
+		return;
+	}
+	if (event->value != 0) {
+		if (event->code == INPUT_KEY_ENTER) {
+			atomic_set(&button_confirmed, 1);
+		}
 		return;
 	}
 	const enum button_action action = event->code == INPUT_KEY_ENTER ? BUTTON_SELECT : BUTTON_NEXT;
@@ -118,6 +126,10 @@ static void raw_button(struct input_event *event, void *user_data)
 {
 	ARG_UNUSED(user_data);
 	if (event->type == INPUT_EV_KEY && event->code == INPUT_KEY_0) {
+		if (event->value != 0) {
+			atomic_set(&button_started_ms, k_uptime_get_32());
+		}
+		atomic_set(&button_confirmed, 0);
 		atomic_set(&button_held, event->value != 0);
 		atomic_set(&button_activity, 1);
 	}
@@ -226,9 +238,9 @@ static void set_feedback(const char *text)
 	ui.dirty = true;
 }
 
-static bool menu_open(void)
+static bool on_action_page(void)
 {
-	return ui.page == PAGE_ACTIONS || ui.page == PAGE_TARGETS;
+	return ui.page == PAGE_DISCOVER || ui.page == PAGE_PING || ui.page == PAGE_SLEEP;
 }
 
 static void reset_menu_timer(int64_t now)
@@ -245,7 +257,7 @@ static void return_to_normal(enum screen_page page)
 
 static void check_menu_timeout(int64_t now, bool activity, bool held)
 {
-	if (!menu_open()) {
+	if (!on_action_page()) {
 		return;
 	}
 	if (activity) {
@@ -457,7 +469,7 @@ static void process_command(struct console_outputs outputs, char *text, int *rx_
 				return;
 			}
 			ui.menu_timeout_s = (unsigned int)seconds;
-			if (menu_open()) {
+			if (on_action_page()) {
 				reset_menu_timer(k_uptime_get());
 			}
 		}
@@ -499,7 +511,7 @@ static const struct meshcore_advert *selected_repeater(void)
 	return NULL;
 }
 
-static void open_targets(void)
+static void open_ping_page(void)
 {
 	ui.target_count = 0;
 	ui.target_index = 0;
@@ -510,7 +522,7 @@ static void open_targets(void)
 			memcpy(ui.target_keys[ui.target_count++], node->key, sizeof(node->key));
 		}
 	}
-	ui.page = PAGE_TARGETS;
+	ui.page = PAGE_PING;
 }
 
 static void process_button(enum button_action button, struct console_outputs outputs, int *rx_result)
@@ -523,23 +535,30 @@ static void process_button(enum button_action button, struct console_outputs out
 			return_to_normal(PAGE_STATUS);
 			break;
 		case PAGE_STATUS:
-			return_to_normal(PAGE_NODES);
+			ui.page = PAGE_DISCOVER;
 			break;
-		case PAGE_ACTIONS:
-			ui.action = (ui.action + 1) % ACTION_COUNT;
+		case PAGE_DISCOVER:
+			open_ping_page();
 			break;
-		case PAGE_TARGETS:
-			if (ui.target_count != 0) {
-				ui.target_index = (ui.target_index + 1) % ui.target_count;
+		case PAGE_PING:
+			if (ui.target_index + 1 < ui.target_count) {
+				ui.target_index++;
+			} else {
+				ui.page = PAGE_SLEEP;
 			}
+			break;
+		case PAGE_SLEEP:
+			return_to_normal(PAGE_NODES);
 			break;
 		}
 		return;
 	}
-	if (ui.page == PAGE_NODES || ui.page == PAGE_STATUS) {
-		ui.page = PAGE_ACTIONS;
-		ui.action = ACTION_DISCOVER;
-	} else if (ui.page == PAGE_TARGETS) {
+	switch (ui.page) {
+	case PAGE_DISCOVER:
+		output_line(outputs, "discover_start via=button\n");
+		send_request(outputs, NULL, rx_result);
+		break;
+	case PAGE_PING: {
 		const struct meshcore_advert *node = selected_repeater();
 
 		if (node != NULL) {
@@ -551,22 +570,15 @@ static void process_button(enum button_action button, struct console_outputs out
 				output_line(outputs, "ping error=unknown-node via=button\n");
 			}
 		}
-	} else {
-		switch (ui.action) {
-		case ACTION_DISCOVER:
-			output_line(outputs, "discover_start via=button\n");
-			send_request(outputs, NULL, rx_result);
-			break;
-		case ACTION_PING:
-			open_targets();
-			break;
-		case ACTION_SLEEP:
-			return_to_normal(PAGE_STATUS);
-			sleep_requested = true;
-			break;
-		case ACTION_COUNT:
-			break;
-		}
+		break;
+	}
+	case PAGE_SLEEP:
+		return_to_normal(PAGE_STATUS);
+		sleep_requested = true;
+		break;
+	case PAGE_NODES:
+	case PAGE_STATUS:
+		break;
 	}
 }
 
@@ -762,39 +774,47 @@ static int show_pairing(int passkey)
 	return render_lines(lines, ARRAY_SIZE(lines));
 }
 
-static int show_actions(void)
+static void format_hold_hint(char hint[17], bool can_run)
 {
-	static const char *const labels[ACTION_COUNT] = {
-		[ACTION_DISCOVER] = "> Discover",
-		[ACTION_PING] = "> Ping repeater",
-		[ACTION_SLEEP] = "> Sleep",
-	};
-	char cooldown[17];
-	const char *const lines[] = {"Actions", labels[ui.action], "", cooldown,
-				    "Tap next/Hold OK"};
+	if (!can_run) {
+		snprintk(hint, 17, "Tap next");
+	} else if (!atomic_get(&button_held)) {
+		snprintk(hint, 17, "Tap next/Hold OK");
+	} else if (atomic_get(&button_confirmed)) {
+		snprintk(hint, 17, "Release to run");
+	} else {
+		const uint32_t elapsed = k_uptime_get_32() - (uint32_t)atomic_get(&button_started_ms);
+		const unsigned int tenths = MIN(elapsed, (uint32_t)USER_HOLD_MS) / 100U;
 
-	format_cooldown(cooldown, k_uptime_get());
-	return render_lines(lines, ARRAY_SIZE(lines));
+		snprintk(hint, 17, "Hold %u.%u/%u.%us", tenths / 10U, tenths % 10U,
+			 USER_HOLD_MS / 1000U, (USER_HOLD_MS / 100U) % 10U);
+	}
 }
 
-static int show_targets(void)
+static int show_action_page(void)
 {
-	const struct meshcore_advert *node = selected_repeater();
-	char label[17] = "No repeaters";
+	const bool ping = ui.page == PAGE_PING;
+	const struct meshcore_advert *node = ping ? selected_repeater() : NULL;
+	const char *title = ping ? "Ping repeater" :
+		ui.page == PAGE_DISCOVER ? "Discover" : "Sleep";
+	char label[17] = "";
 	char detail[17] = "";
-	char key[9];
 	char cooldown[17];
+	char hint[17];
 
 	if (node != NULL) {
+		char key[9];
+
 		bin2hex(node->key, 4, key, sizeof(key));
-		snprintk(label, sizeof(label), "> %.14s", node->name[0] ? node->name : key);
+		snprintk(label, sizeof(label), "%.16s", node->name[0] ? node->name : key);
 		snprintk(detail, sizeof(detail), "Key %s", key);
-	} else if (ui.target_index < ui.target_count) {
-		snprintk(label, sizeof(label), "> Node expired");
+	} else if (ping) {
+		snprintk(label, sizeof(label), "%s", ui.target_count == 0 ? "No repeaters" : "Node expired");
 	}
-	const char *const lines[] = {"Ping repeater", label, detail, cooldown, "Tap next/Hold OK"};
+	const char *const lines[] = {title, label, detail, cooldown, hint};
 
 	format_cooldown(cooldown, k_uptime_get());
+	format_hold_hint(hint, !ping || node != NULL);
 	return render_lines(lines, ARRAY_SIZE(lines));
 }
 
@@ -882,8 +902,10 @@ int main(void)
 		if (button_pressed && passkey < 0 && screen_result == 0) {
 			process_button(button, outputs, &rx_result);
 		}
-		check_menu_timeout(now_ms, raw_activity, atomic_get(&button_held) != 0);
-		const bool refresh = pairing_changed || (passkey < 0 && ui.dirty) ||
+		const bool held = atomic_get(&button_held) != 0;
+		check_menu_timeout(now_ms, raw_activity, held);
+		const bool refresh = pairing_changed ||
+			(passkey < 0 && (ui.dirty || (raw_activity && on_action_page()))) ||
 			(now_ms >= next_screen_ms && (passkey < 0 || screen_result != 0));
 		const int radio_result = config_result == 0 ? rx_result : config_result;
 
@@ -896,7 +918,7 @@ int main(void)
 			const char *const gnss = gps_status(&status, k_uptime_get());
 
 			if (refresh) {
-				next_screen_ms = now_ms + 1000;
+				next_screen_ms = now_ms + (passkey < 0 && on_action_page() && held ? 100 : 1000);
 				const int previous_screen_result = screen_result;
 
 				if (passkey < 0) {
@@ -905,10 +927,8 @@ int main(void)
 				if (screen_init == 0) {
 					if (passkey >= 0) {
 						screen_result = show_pairing(passkey);
-					} else if (ui.page == PAGE_ACTIONS) {
-						screen_result = show_actions();
-					} else if (ui.page == PAGE_TARGETS) {
-						screen_result = show_targets();
+					} else if (on_action_page()) {
+						screen_result = show_action_page();
 					} else if (ui.page == PAGE_STATUS) {
 						screen_result = show_status(&status, gnss, radio_result,
 									    outputs.ble_session != 0);
@@ -936,7 +956,7 @@ int main(void)
 					      "Mesh-Finder stage=5 mode=on-demand t_ms=%lld ready=%d config=%d rx=%d"
 					      " frames=%u tagged=%u gnss=%s gnss_updates=%u sats=%u"
 					      " screen=%d console_drops=%ld nodes=%u advert_drops=%ld rejected_adverts=%u"
-					      " ble=%d ble_drops=%ld command_drops=%ld controls=menu menu_timeout_s=%u\n",
+					      " ble=%d ble_drops=%ld command_drops=%ld controls=pages menu_timeout_s=%u\n",
 					      (long long)now_ms, radio_ready, config_result, rx_result,
 					      status.latest_packet.number, status.tagged_packets, gnss,
 					      status.gnss_updates, status.latest_fix.satellites,

@@ -16,7 +16,7 @@
    - [ ] **Stage 5T — hardware validation.** Retest the field UI, BLE text ping, and sleep/wake with Bluetooth reconnect.
    - [x] Handle full-key ping commands across BLE fragments and surrounding whitespace. Accept a unique short key or name and report distinct validation errors.
    - [x] Add on-screen actions for discovery, targeted ping, and sleep. Use a short USER press to move and a long press to select or confirm.
-   - [x] Add wrapping navigation, a configurable inactivity timeout, automatic return after actions, TX countdown, and immediate request feedback. Hardware retest pending.
+   - [x] Put Discover, Ping, and Sleep in the regular page rotation and show the two-second hold and release prompt. Keep the configurable inactivity timeout, automatic action return, and TX countdown. Hardware retest pending.
    - [ ] Investigate the repeated 50–60 dB RSSI discrepancy before localisation development. Require adequate physical transmitter attribution before using these observations for localisation.
 6. [ ] Persistent measurement storage.
 7. [ ] Mathematical localisation algorithm.
