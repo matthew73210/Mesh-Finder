@@ -16,9 +16,20 @@ Host tests with AddressSanitizer and UndefinedBehaviorSanitizer covered signed a
 
 The build used 97,376 bytes of flash and 34,428 bytes of RAM. The 195,072-byte UF2 contains 381 blocks for the nRF52840. The blocks match the application HEX and write to `0x26000–0x3dcff`, within the existing application partition. The UF2 SHA-256 is `826cca8adc116d4612c6db299553147762263c223d5587391a5fcd0cb7a89d5a`.
 
+## Stage 4T results
+
+BLE connection, iPhone UART streaming, battery-powered operation, and LoRa reception passed. The iPhone received 5,659 bytes, and the console reported zero drops. The capture did not specify the UF2 filename.
+
+| Packet | Bytes | RSSI | SNR |
+| --- | ---: | ---: | ---: |
+| 1 | 22 | −23 dBm | +11 dB |
+| 2 | 22 | −45 dBm | +7 dB |
+
+Passive node discovery remains the open Stage 4T check. The GNSS run reported continuous updates, zero satellites, and no fix after 10 minutes outdoors under clear skies. Stage 3 previously reported up to 12 satellites. Detailed investigation is deferred. · [GNSS follow-up](../agent/TODO.md#deferred-gnss-regression)
+
 ## Hardware test
 
-1. Flash the Stage 4 UF2 through the T096 bootloader drive. For the Bluetooth build, connect using the [iPhone Bluetooth instructions](stage-4-bluetooth.md). USB serial is also available at **115200 baud**.
+1. Use the Stage 4 firmware and record the UF2 filename in the capture. Use the iPhone Bluetooth console or USB serial at **115200 baud**. [iPhone connection instructions](stage-4-bluetooth.md)
 2. On the Nodes page, note the initial count. Transmit an advert from a known MeshCore node on **869.618 MHz, 62.5 kHz bandwidth, SF8, CR 4/5, private sync word**. Verify that the name appears and the console shows a corresponding `advert packet=` line. Send another advert from the same key and check that the node count stays the same.
 3. Press USER to switch to the RF/GNSS page and back. If a relay is available, capture a forwarded advert and check for the `R` marker and `path=flood-relay`.
 4. Paste the relevant console lines and screen observations into the local field log. Note the sender and when you sent each advert.

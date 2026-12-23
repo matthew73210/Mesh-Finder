@@ -12,7 +12,7 @@ If the UART view shows no status, check for the PIN prompt and the **BT** indica
 
 ## Missing PIN retest
 
-The reported iPhone test passed BLE advertising and connection. Opening Bluefruit UART produced the iPhone's PIN prompt while the T096 displayed no PIN. Callback execution, authentication, and UART reception remain unverified. The attached T096 reported `screen=0` and `ble=0` during a separate wired console check.
+An earlier iPhone test passed BLE advertising and connection. Opening Bluefruit UART produced the iPhone's PIN prompt while the T096 displayed no PIN. In the later Stage 4T capture, BLE connection and UART streaming passed with 5,659 bytes received on iPhone during battery-powered operation. The later capture does not identify the UF2 or the exact PIN sequence. The steps below document the diagnostic procedure for the earlier symptom.
 
 The original firmware registered both `passkey_display` and `cancel` before starting Bluetooth. Zephyr's SMP Secure Connections path generates the PIN with `bt_rand()` and passes it to `passkey_display`. The app put the code into a shared atomic value. Its normal one-second screen update used that value for the first row, and any security change cleared it. A screen rendering error also stopped subsequent refreshes. The USB console in that build recorded neither the callback nor the PIN, leaving the point of failure unresolved. [Zephyr pairing API](https://docs.zephyrproject.org/latest/doxygen/html/structbt__conn__auth__cb.html)
 
