@@ -72,3 +72,7 @@ A separate bounded queue takes candidate adverts from the LoRa callback. The mai
 ## Zephyr Stage 5 requests and sleep
 
 Authenticated Bluetooth UART commands start bounded transactions from the main loop, which manages radio mode and the node table. The LoRa callback queues candidate replies and packet metrics. Discovery records unsigned full-key claims, and targeted clock requests use an ephemeral MeshCore identity with Monocypher and the SDK's PSA crypto provider. The app controls the T096 CTX GPIO around native SX1262 sends and resumes passive reception immediately afterward. Sleep disables the external rails and uses the Nordic System OFF state with GPIO wake. [Stage 5 protocol and radio behavior](../docs/stage-5-active.md#protocol-and-radio-behavior)
+
+## Zephyr Stage 6 history
+
+The LoRa callback queues each packet's observation and any candidate advert or active response together. The main loop classifies that evidence and writes a single checksummed record per observation to an application-owned FCB partition. Bluetooth clients page by record ID. The GPS screens read the existing fix stream and a recent NMEA GSV satellite snapshot. [Stage 6 history and GPS pages](../docs/stage-6-history.md)

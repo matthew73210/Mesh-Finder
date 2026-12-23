@@ -24,6 +24,9 @@ void survey_update_fix(struct survey_state *state, const struct survey_fix *fix)
 	state->latest_fix.valid = fix->valid && fix->satellites != 0 &&
 		fix->latitude_ndeg >= -90000000000LL && fix->latitude_ndeg <= 90000000000LL &&
 		fix->longitude_ndeg >= -180000000000LL && fix->longitude_ndeg <= 180000000000LL;
+	if (state->latest_fix.valid && state->first_fix_ms == 0) {
+		state->first_fix_ms = fix->acquired_ms;
+	}
 }
 
 struct observation survey_observe(struct survey_state *state, int64_t received_ms,

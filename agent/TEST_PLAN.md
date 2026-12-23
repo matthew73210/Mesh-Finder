@@ -26,6 +26,12 @@ The Stage 4T run reported zero satellites and no fix after 10 minutes outdoors u
 
 For the retest, capture the `nodes` output, exact BLE ping command, `ping_tx`, and a matching `ping_reply`. Verify a single short-press rotation through the status and action pages, the two-second hold and release prompt, idle return, and the visible cooldown. Confirm selecting Sleep blanks the display and disconnects BLE, then tap USER and reconnect. [Test instructions](../docs/stage-5-active.md#test-on-the-iphone)
 
+The operator confirmed the action-page rotation and hold prompt work and closed Stage 5. The indoor RSSI variation is no longer an open Stage 5 issue.
+
+## Stage 6T · GPS detail and persistent measurement history
+
+Check the GPS, satellite, and packet pages on the T096 and capture their UART output. Compare the same committed record IDs and metrics across sleep/wake or reboot. Check that new samples continue the ID sequence with a new boot ID, and exercise an additional history page. Record GPS-tagged samples if the receiver obtains a fix. Stage 6T hardware results are pending. [Stage 6T procedure](../docs/stage-6-history.md#stage-6t-test)
+
 ## Prototype evidence and later tests
 
 Stages 0 and 1 validated documentation, repository metadata, and source evidence. Stage 2 completed the reference and standalone builds, static receive-only checks, and host mock checks. See the [Stage 2 build record](../docs/stage-2-build.md). For future runs, record the commit, test conditions, results, and failures. For hardware runs, also record the board revision, firmware versions, regional configuration, and radio gain settings.

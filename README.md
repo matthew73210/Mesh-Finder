@@ -6,11 +6,11 @@ Planned capabilities include passive packet reception, active discovery and targ
 
 ## Development status
 
-Mesh-Finder's Zephyr/NCS firmware builds a drag-and-drop UF2 for the Heltec T096. Stage 5T hardware validated button-triggered discovery, targeted ping, and transmit cooldown. The updated field UI, Bluetooth text ping, and sleep/wake await retesting. [Stage 5T results](docs/stage-5-active.md#stage-5t-results) · [Project state](agent/PROJECT_STATE.md)
+Mesh-Finder's Zephyr/NCS firmware builds a drag-and-drop UF2 for the Heltec T096. Stage 5 is closed. Stage 6 adds GPS, satellite, and packet detail pages, and persistent measurement history with Bluetooth export. Stage 6T hardware validation is pending. [Stage 6 tests](docs/stage-6-history.md#stage-6t-test) · [Project state](agent/PROJECT_STATE.md)
 
 ## Build
 
-Use the pinned NCS workspace to reproduce the standalone UF2. [Stage 5 build record](docs/stage-5-active.md#build-and-verification)
+Use the pinned NCS workspace to reproduce the standalone UF2. [Stage 6 build record](docs/stage-6-history.md#build-and-verification)
 
 ## Attribution and licence
 

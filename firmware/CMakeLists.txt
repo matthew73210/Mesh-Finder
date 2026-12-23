@@ -5,7 +5,7 @@ find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(mesh_finder)
 
 target_sources(app PRIVATE src/main.c src/survey.c src/display_mono_tft.c src/ble_console.c
-  src/active.c src/board_power.c src/command.c)
+  src/active.c src/board_power.c src/command.c src/history.c src/satellites.c)
 
 # Use Monocypher for MeshCore identity operations.
 set(MONOCYPHER_SRC "${ZEPHYR_BASE}/../modules/lib/monocypher/src")

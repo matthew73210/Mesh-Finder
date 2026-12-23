@@ -31,7 +31,7 @@ The recorded public key is valid 64-character hexadecimal text. The error appear
 
 The subsequent button hardware retest passed active discovery, deduplication, targeted ping, and cooldown enforcement. Discovery produced four replies from one unique node. The cooldown rejected one attempt with 14,630 ms remaining. Ping airtime was 468 ms, RTT was 4,637 ms, and peer status was 0. A separate receiver showed the corresponding request and response. The run reported zero console drops. The latest retest did not verify BLE text ping or sleep/wake.
 
-The matched 22-byte ping reply measured −4 dBm and +14 dB SNR. An additional 22-byte frame measured −64 dBm and +8 dB SNR. The 60 dB difference is unresolved, and the additional frame's transmitter identity was not established. The earlier discovery capture showed a spread of up to 57 dB despite zero-hop classification. Investigate attribution before localisation development. GNSS tagging remains unverified and the GNSS investigation remains deferred. [Follow-up checklist](../agent/TODO.md)
+The matched 22-byte ping reply measured −4 dBm and +14 dB SNR. An additional 22-byte frame measured −64 dBm and +8 dB SNR. The operator reported testing indoors and closed the RSSI variation issue. The operator confirmed the action-page rotation and hold prompt work and closed Stage 5. GNSS tagging remains unverified and the GNSS investigation remains deferred. [Stage 6 status](../agent/PROJECT_STATE.md)
 
 ## Build and verification
 
@@ -43,4 +43,4 @@ The retest build used 231,332 bytes of flash and 76,036 bytes of RAM. Its 462,84
 
 The first field UI build used 233,448 bytes of flash and 76,036 bytes of RAM. SHA-256 was `8a587f42f5a123af438a71ec742d99bb1b379a1138f07356a6a17a21336e28a1`. The operator reported the same radio results and requested a visible hold timer and an exit from the action navigation.
 
-The current action-page build used 233,608 bytes of flash and 76,100 bytes of RAM. Its 467,456-byte UF2 matches the application HEX and writes to `0x26000–0x5f0ff`. SHA-256 is `c5f42a571b34dee303d66c92c5815eca9528647029e8ffcf7ef6cb1e5f4f5996`. Host checks covered the continuous page rotation, repeater selection, inactivity exit, and hold/release feedback. Hardware confirmation is pending.
+The final Stage 5 action-page build used 233,608 bytes of flash and 76,100 bytes of RAM. Its 467,456-byte UF2 matches the application HEX and writes to `0x26000–0x5f0ff`. SHA-256 is `c5f42a571b34dee303d66c92c5815eca9528647029e8ffcf7ef6cb1e5f4f5996`. Host checks covered the continuous page rotation, repeater selection, inactivity exit, and hold/release feedback. The operator confirmed the revised controls on hardware.

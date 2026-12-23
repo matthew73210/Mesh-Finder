@@ -239,7 +239,12 @@ zephyr_udc0: &usbd {
 
 		code_partition: partition@26000 {
 			label = "Application";
-			reg = <0x00026000 0x000aa000>;
+			reg = <0x00026000 0x0009a000>;
+		};
+
+		survey_partition: partition@c0000 {
+			label = "survey-log";
+			reg = <0x000c0000 0x00010000>;
 		};
 
 		settings_partition: partition@d0000 {

@@ -17,8 +17,16 @@ struct survey_fix {
 	int64_t longitude_ndeg;
 	uint32_t utc_ms_of_day;
 	uint32_t hdop_milli;
+	int32_t altitude_mm;
+	int32_t geoid_mm;
+	uint32_t speed_mm_s;
+	uint32_t bearing_mdeg;
 	uint16_t satellites;
+	uint8_t status;
 	uint8_t quality;
+	uint8_t utc_day;
+	uint8_t utc_month;
+	uint8_t utc_year;
 	bool valid;
 };
 
@@ -35,6 +43,7 @@ struct observation {
 struct survey_state {
 	uint32_t gnss_updates;
 	uint32_t tagged_packets;
+	int64_t first_fix_ms;
 	struct survey_fix latest_fix;
 	struct observation latest_packet;
 };
