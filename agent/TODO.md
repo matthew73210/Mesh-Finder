@@ -10,14 +10,14 @@
    - [x] Bluetooth LE survey console for iPhone testing. [Connection instructions](../docs/stage-4-bluetooth.md)
    - [x] iPhone BLE advertising, connection, and UART streaming (5,659 bytes).
    - [x] Battery-powered operation and LoRa reception with zero console drops.
-   - [ ] **Stage 4T — passive discovery on the T096.** Capture a known advert and a repeat. Verify the node appears on screen and the repeat leaves the node count steady.
+   - [x] **Stage 4T — passive discovery on the T096.** Five adverts produced two unique nodes. Node names, deduplication, and the status and Nodes screens passed.
 5. [ ] Active discovery and pinging.
 6. [ ] Persistent measurement storage.
 7. [ ] Mathematical localisation algorithm.
 8. [ ] On-device user interface, including packet detail and satellite information screens.
 9. [ ] Hardware validation and field testing.
 
-Stage 4T remains open for passive discovery. [Test instructions](../docs/stage-4-discovery.md#hardware-test)
+Stage 4T passed. Stage 5 awaits approval. [Stage 4T results](../docs/stage-4-discovery.md#stage-4t-results)
 
 ## Deferred GNSS regression
 

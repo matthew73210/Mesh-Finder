@@ -14,11 +14,11 @@ Flash the Stage 3 UF2 and record startup, screen output, GNSS acquisition, and r
 
 ## Stage 4T · Passive discovery and screen hardware test
 
-BLE connection, iPhone UART streaming (5,659 bytes), battery-powered operation, and LoRa reception passed. The capture reported two 22-byte packets at −23 dBm / +11 dB and −45 dBm / +7 dB, with zero console drops. Stage 4T remains open for passive node discovery. [Stage 4T results](../docs/stage-4-discovery.md#stage-4t-results)
+**Result:** Passed. Five MeshCore adverts yielded two unique nodes, with name extraction and deduplication confirmed on hardware. The operator reported working status and Nodes screens and BLE UART output. The earlier capture passed battery operation and LoRa reception. The amended capture reports zero console drops, advert drops, and rejected adverts. [Stage 4T results](../docs/stage-4-discovery.md#stage-4t-results)
 
 Capture a known node's first advert and a repeat. Verify that the name appears on the Nodes page, the repeat leaves the node count unchanged, and the USER button switches between Nodes and RF/GNSS status. If a relay is available, check the forwarded route marker. Record the paired packet and advert lines alongside the screen observations. [Test instructions](../docs/stage-4-discovery.md#hardware-test)
 
-The Stage 4T run reported zero satellites and no fix after 10 minutes outdoors under clear skies despite continuous GNSS updates. The GNSS comparison and diagnostics are deferred to a later stage. [GNSS follow-up](TODO.md#deferred-gnss-regression)
+The Stage 4T run reported zero satellites and no fix after 10 minutes outdoors under clear skies despite continuous GNSS updates. The amended run could not validate position tagging. The GNSS comparison and diagnostics are deferred to a later stage. [GNSS follow-up](TODO.md#deferred-gnss-regression)
 
 ## Prototype evidence and later tests
 

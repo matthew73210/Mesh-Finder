@@ -12,7 +12,7 @@ The console reports accepted adverts and whether each was new to the table. The 
 
 Built for `heltec_t096` with the pinned nRF Connect SDK v3.4.3 workspace. The UF2 uses the existing application partition at `0x26000`. Follow the [NCS build instructions](stage-2-zephyr.md#build) with a fresh build directory to reproduce it. Monocypher is fetched through [west.yml](../west.yml). The user button uses the Zephyr GPIO key driver and the P1.10 active-low mapping from the [pinned ZephCore board](https://github.com/liquidraver/ZephCore/blob/e6da09fa619fb4dcc12b84a7ca6d89b840e9c42d/zephcore/boards/nrf52840/heltec_t096/heltec_t096_nrf52840.dts).
 
-Host tests with AddressSanitizer and UndefinedBehaviorSanitizer covered signed adverts, altered signatures, truncation, optional fields, version and path bounds, relay classification, full-key deduplication, eviction, and metadata ordering. Physical discovery, control, and display checks remain pending.
+Host tests with AddressSanitizer and UndefinedBehaviorSanitizer covered signed adverts, altered signatures, truncation, optional fields, version and path bounds, relay classification, full-key deduplication, eviction, and metadata ordering.
 
 The build used 97,376 bytes of flash and 34,428 bytes of RAM. The 195,072-byte UF2 contains 381 blocks for the nRF52840. The blocks match the application HEX and write to `0x26000–0x3dcff`, within the existing application partition. The UF2 SHA-256 is `826cca8adc116d4612c6db299553147762263c223d5587391a5fcd0cb7a89d5a`.
 
@@ -25,7 +25,9 @@ BLE connection, iPhone UART streaming, battery-powered operation, and LoRa recep
 | 1 | 22 | −23 dBm | +11 dB |
 | 2 | 22 | −45 dBm | +7 dB |
 
-Passive node discovery remains the open Stage 4T check. The GNSS run reported continuous updates, zero satellites, and no fix after 10 minutes outdoors under clear skies. Stage 3 previously reported up to 12 satellites. Detailed investigation is deferred. · [GNSS follow-up](../agent/TODO.md#deferred-gnss-regression)
+**Passive discovery passed.** The amended hardware capture recorded seven LoRa packets and five accepted MeshCore adverts. The adverts produced two unique nodes, a repeater (role 2) and a client (role 1). Repeated adverts left the node count steady. Advert decoding, name extraction, the status and Nodes screens, and BLE UART streaming passed. The run reported zero console drops, advert drops, and rejected adverts.
+
+The GNSS run reported continuous updates, zero satellites, and no fix after 10 minutes outdoors under clear skies. Stage 3 previously reported up to 12 satellites. Position tagging could not be validated in the amended run. Detailed investigation is deferred. · [GNSS follow-up](../agent/TODO.md#deferred-gnss-regression)
 
 ## Hardware test
 
