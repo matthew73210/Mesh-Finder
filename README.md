@@ -6,7 +6,7 @@ Planned capabilities include passive packet reception, active discovery and targ
 
 ## Development status
 
-Stage 0 establishes the repository, development rules, source references, and test plan. Firmware implementation begins in a later stage. See the [project state](agent/PROJECT_STATE.md) and [development checklist](agent/TODO.md).
+Stage 1 completed the [MeshCore and T096 analysis](docs/stage-1-analysis.md). Stage 2, firmware foundation and compilation, awaits approval. See the [project state](agent/PROJECT_STATE.md) and [development checklist](agent/TODO.md).
 
 ## Attribution and licence
 

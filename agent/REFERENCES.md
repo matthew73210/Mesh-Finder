@@ -12,7 +12,8 @@
 
 ## Hardware
 
-- Heltec identifies the nRF52840 MCU, SX1262 with a board-level power amplifier, and UC6580 GNSS receiver. Verify the specific board revision and wiring in Stage 1. [Heltec T096 documentation](https://wiki.heltec.org/docs/devices/open-source-hardware/nrf52840-series/t096/)
+- Heltec identifies the nRF52840 MCU, SX1262 with a board-level power amplifier, and UC6580 GNSS receiver. Match the physical test unit to the documented revision before flashing. [Heltec T096 documentation](https://wiki.heltec.org/docs/devices/open-source-hardware/nrf52840-series/t096/)
+- Manufacturer drawings and electrical documentation used to cross-check the upstream pin map. [Heltec V0.2 schematic](https://resource.heltec.cn/download/Mesh_Node_T096/Schematic/Mesh_Node_T096_V0.2.pdf) · [T096 datasheet](https://resource.heltec.cn/download/Mesh_Node_T096/Datasheet/Mesh%20Node%20T096.pdf)
 - MCU peripherals and electrical specifications. [Nordic nRF52840 Product Specification](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/keyfeatures_html5.html?contentId=lQyrwMZHlFE5yAQpDbfoWQ)
 - LoRa transceiver documentation and datasheet links. [Semtech SX1262](https://www.semtech.com/products/wireless-rf/lora-connect/sx1262)
 - GNSS receiver interfaces and electrical specifications. [Unicore UC6580 datasheet](https://en.unicore.com/uploads/file/uc6580-datasheet-en-r1-1.pdf)

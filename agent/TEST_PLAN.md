@@ -1,14 +1,14 @@
 # Test plan
 
-Stage 0 validates documentation and repository metadata. The tests below are planned for later approved stages. Record the commit, test conditions, results, and any failures. For hardware runs, record the board revision, firmware versions, and relevant radio settings.
+Stages 0 and 1 validate documentation, repository metadata, and source evidence. The tests below are planned for later approved stages. Record the commit, test conditions, results, and any failures. For hardware runs, record the board revision, firmware versions, regional configuration, and radio gain settings.
 
 | Category | Validation |
 | --- | --- |
-| Firmware compilation | Build the confirmed T096 target from a clean checkout and record the toolchain, dependencies, and output size. |
+| Firmware compilation | Build the pinned upstream T096 USB reference and the standalone target. Record the toolchain, dependencies, linker layout, and output size. Verify that the standalone foundation schedules no transmissions. |
 | GNSS acquisition | On T096 hardware, verify acquisition, timestamps, fix age and quality, and handling of fix loss and recovery. |
-| Packet reception | Check packet metadata, RSSI, and SNR on hardware with a known MeshCore sender and matching radio settings. |
-| Physical transmitter identification | Compare direct and forwarded packets in a controlled setup with known senders. Verify that insufficient evidence yields an ambiguous result. |
-| Active discovery | Exercise verified discovery and targeted ping operations with standard MeshCore peers. Test absent responses, retry limits, and airtime accounting. |
+| Packet reception | Check packet metadata, RSSI, and SNR on hardware with a known sender and matching radio settings. Check back-to-back receptions and delayed handling for metric misassociation. |
+| Physical transmitter identification | Compare signed adverts sent directly and through a known relay. Include collisions between short identifiers, remaining direct paths, and zero-count floods with different encoded hash sizes. Verify that insufficient evidence yields an ambiguous result. |
+| Active discovery | Test discovery against supported repeater and sensor firmware. Test the direct clock/status probe against a supported repeater. Verify tag matching, rejection of relayed replies as direct measurements, separate local and remote SNR, and retry and airtime bounds. |
 | Measurement persistence | Check that observations survive restart, and exercise full storage and interrupted writes. |
 | Synthetic localisation datasets | Generate known positions and exact or noisy observations. Measure position error against ground truth using predetermined tolerances. |
 | Unknown transmitter power | Vary effective reference power while holding position and propagation exponent fixed and compare fitted values to ground truth. |

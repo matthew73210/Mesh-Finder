@@ -1,7 +1,7 @@
 # Development checklist
 
 0. [x] Repository and agent initialisation.
-1. [ ] Upstream MeshCore and T096 hardware analysis.
+1. [x] Upstream MeshCore and T096 hardware analysis.
 2. [ ] Firmware foundation and compilation.
 3. [ ] GNSS and RF measurement acquisition.
 4. [ ] Passive node discovery.
@@ -11,4 +11,4 @@
 8. [ ] On-device user interface.
 9. [ ] Hardware validation and field testing.
 
-Stage 1 awaits user approval. Update this checklist and [PROJECT_STATE.md](PROJECT_STATE.md) before closing each stage.
+Stage 2 awaits user approval. Update this checklist and [PROJECT_STATE.md](PROJECT_STATE.md) before closing each stage.

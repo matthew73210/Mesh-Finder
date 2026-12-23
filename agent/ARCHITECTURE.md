@@ -11,12 +11,19 @@
 
 ## Open questions
 
-- Which T096 revision is available for testing? Confirm board pin mappings, GNSS and display interfaces, radio front-end control, storage capacity, and upload method.
-- Which public packet types and supported discovery exchanges provide enough evidence to identify the physical transmitter? How should the device handle forwarded traffic and ambiguous identifiers?
+- Which T096 revision, radio band variant, and bootloader are available for testing? Confirm the documented pin map, interface behaviour, and usable flash on the physical unit.
+- How well do public adverts and supported zero-hop discovery and repeater exchanges establish transmitter identity across actual peer firmware versions?
 - How closely can RF timestamps and GNSS fixes be associated while the operator moves? Which fix quality and age limits make an observation usable?
 - What power, airtime, and radio settings apply to the intended operating region?
 - What are the storage endurance, capacity, and interrupted-write recovery requirements?
 - Which measurement geometry and propagation assumptions support jointly estimating position, power, and path-loss exponent? How should uncertainty and outliers be handled?
-- Which upstream components can be reused given the hardware, memory, and licence requirements?
+- Which upstream components are needed by the minimal receive-only build, and which dependency versions and licence obligations apply to that build?
 
-Framework, drivers, libraries, storage format, and mathematical solver remain open until the relevant analysis is complete.
+## Stage 1 conclusions
+
+- Use the upstream PlatformIO/Arduino nRF52 T096 target as the Stage 2 hardware and build baseline. Treat the first Mesh-Finder target as a standalone receive-only application.
+- Bind RF metrics and receive time at packet ingress. Associate each observation with a GNSS fix and its age, and preserve unknown or ambiguous transmitter attribution.
+- Use signed public adverts and documented zero-hop discovery as evidence. Reserve the targeted repeater clock/status exchange for Stage 5. Exclude forwarded observations with unresolved transmitter identity from position fitting.
+- Validate the flash budget before choosing a storage backend. Keep the storage format, solver and display interaction design open.
+
+See the [Stage 1 analysis](../docs/stage-1-analysis.md) for the source trace and Stage 2 handoff.
