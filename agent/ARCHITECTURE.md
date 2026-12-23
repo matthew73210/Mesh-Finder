@@ -59,4 +59,8 @@ The [Stage 2 Zephyr build](../docs/stage-2-zephyr.md) pins NCS v3.4.3 and uses i
 
 ## Earlier prototype evidence
 
-The earlier Stage 2 and Stage 3 records document the PlatformIO/Arduino prototype and its hardware and measurement findings. The Stage 3 acquisition logic remains to be implemented on the selected Zephyr/NCS foundation. [Prototype build record](../docs/stage-2-build.md) · [Prototype acquisition record](../docs/stage-3-acquisition.md)
+The earlier Stage 2 and Stage 3 records document the PlatformIO/Arduino prototype and its hardware and measurement findings. [Prototype build record](../docs/stage-2-build.md) · [Prototype acquisition record](../docs/stage-3-acquisition.md)
+
+## Zephyr Stage 3 acquisition
+
+A LoRa callback stores each packet's metrics and receive timestamp as one observation. The Zephyr GNSS callback publishes the current fix. The survey state attaches it to packets only while valid and within 2.5 seconds of publication. A bounded diagnostic queue feeds the console, and the last observation feeds the local ST7735S status screen. Hardware validation is the Stage 3T checkpoint. [Acquisition and screen notes](../docs/stage-3-zephyr.md)

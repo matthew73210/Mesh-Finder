@@ -2,7 +2,7 @@
  * Copyright (c) 2026 ZephCore
  * SPDX-License-Identifier: MIT
  *
- * Receive-only board subset adapted from ZephCore's Heltec T096 target.
+ * Receive-only survey board subset adapted from ZephCore's Heltec T096 target.
  */
 
 /dts-v1/;
@@ -19,27 +19,97 @@
 		zephyr,flash = &flash0;
 		zephyr,code-partition = &code_partition;
 		zephyr,console = &cdc_acm_uart;
+		zephyr,display = &mono_tft;
 	};
 
 	aliases {
 		lora0 = &lora;
+		survey-gnss = &gnss;
+		survey-backlight = &panel_backlight;
 	};
+	leds {
+		compatible = "gpio-leds";
+		panel_backlight: backlight {
+			gpios = <&gpio1 12 GPIO_ACTIVE_LOW>;
+		};
+	};
+
+	/*
+	 * Monochrome wrapper around the ST7735S-compatible TFT.
+	 * Reports PIXEL_FORMAT_MONO01 to CFB and converts rows to RGB565.
+	 */
+	mono_tft: mono-tft {
+		compatible = "zephcore,mono-tft";
+		tft-dev = <&tft>;
+		width = <160>;
+		height = <80>;
+	};
+
+	/*
+	 * MIPI-DBI SPI bus for the ST7735S 0.96" 160x80 TFT.
+	 * T096 schematic nets:
+	 * - RS    -> P0.15, data/command
+	 * - RESET -> P0.13, active-LOW reset
+	 * - SDIN  -> P0.17, SPI MOSI
+	 * - SCLK  -> P0.20, SPI SCK
+	 * - CS    -> P0.22, SPI chip-select
+	 */
+	mipi_dbi {
+		compatible = "zephyr,mipi-dbi-spi";
+		spi-dev = <&spi3>;
+		dc-gpios = <&gpio0 15 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&gpio0 13 GPIO_ACTIVE_LOW>;
+		write-only;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		tft: st7735s@0 {
+			compatible = "sitronix,st7735r";
+			mipi-max-frequency = <20000000>;
+			mipi-mode = "MIPI_DBI_MODE_SPI_4WIRE";
+			reg = <0>;
+			width = <160>;
+			height = <80>;
+			/* No inversion-on: the mono_tft wrapper writes 0xFFFF for a lit
+			 * pixel and 0x0000 for background, so INV_ON paints a light
+			 * background with dark text.  The UI is drawn light-on-dark. */
+			x-offset = <0>;
+			y-offset = <24>;
+			madctl = <0xa8>;
+			colmod = <0x05>;
+			invctr = <7>;
+			vmctr1 = <0x0e>;
+			pwctr1 = [a2 02 84];
+			pwctr2 = [c1];
+			pwctr3 = [0a 00];
+			pwctr4 = [8a 2a];
+			pwctr5 = [8a ee];
+			frmctr1 = [01 26 2e];
+			frmctr2 = [01 26 2e];
+			frmctr3 = [01 26 2e 01 26 2e];
+			gamctrp1 = [0f 1a 0f 18 2f 28 20 22 1f 1b 23 37 00 07 02 10];
+			gamctrn1 = [0f 1b 0f 17 33 2c 29 2e 30 2e 30 3b 00 07 03 10];
+			caset = [00 00 00 9f];
+			raset = [00 18 00 67];
+		};
+	};
+
 };
 
 &gpio0 {
 	status = "okay";
 
-	/* Establish safe output levels for peripherals unused during bring-up. */
-	gnss_disable {
+	/* VGNSS_CTRL is active-low. The GNSS driver passively reads UART0. */
+	gnss_enable {
 		gpio-hog;
 		gpios = <6 GPIO_ACTIVE_HIGH>;
-		output-high;
+		output-low;
 	};
 
-	peripheral_power_off {
+	panel_supply_enable {
 		gpio-hog;
 		gpios = <26 GPIO_ACTIVE_HIGH>;
-		output-low;
+		output-high;
 	};
 
 	fem_supply_enable {
@@ -52,6 +122,12 @@
 &gpio1 {
 	status = "okay";
 
+	gnss_reset_release {
+		gpio-hog;
+		gpios = <14 GPIO_ACTIVE_HIGH>;
+		output-high;
+	};
+
 	/* CTX low selects the KCT8103L receive LNA path. DIO2 switches RF. */
 	fem_receive_path {
 		gpio-hog;
@@ -62,6 +138,29 @@
 
 &gpiote {
 	status = "okay";
+};
+
+&uart0 {
+	compatible = "nordic,nrf-uarte";
+	status = "okay";
+	current-speed = <115200>;
+	pinctrl-0 = <&uart0_default>;
+	pinctrl-1 = <&uart0_sleep>;
+	pinctrl-names = "default", "sleep";
+
+	gnss: gnss {
+		compatible = "gnss-nmea-generic";
+	};
+};
+
+/* SPI3 - ST7735S 0.96" 160x80 TFT display */
+&spi3 {
+	compatible = "nordic,nrf-spim";
+	status = "okay";
+	pinctrl-0 = <&spi3_default>;
+	pinctrl-1 = <&spi3_sleep>;
+	pinctrl-names = "default", "sleep";
+	cs-gpios = <&gpio0 22 GPIO_ACTIVE_LOW>; /* Schematic net CS */
 };
 
 &spi2 {
