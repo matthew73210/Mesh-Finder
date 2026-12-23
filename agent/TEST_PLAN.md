@@ -1,6 +1,6 @@
 # Test plan
 
-Stages 0 and 1 validate documentation, repository metadata, and source evidence. The tests below are planned for later approved stages. Record the commit, test conditions, results, and any failures. For hardware runs, record the board revision, firmware versions, regional configuration, and radio gain settings.
+Stages 0 and 1 validated documentation, repository metadata, and source evidence. Stage 2 completed the reference and standalone builds, static receive-only checks, and host mock checks. See the [Stage 2 build record](../docs/stage-2-build.md). For future runs, record the commit, test conditions, results, and failures. For hardware runs, also record the board revision, firmware versions, regional configuration, and radio gain settings.
 
 | Category | Validation |
 | --- | --- |

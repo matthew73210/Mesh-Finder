@@ -26,7 +26,7 @@
 
 ## Third-party licence considerations
 
-Stage 0 contains the MeshCore licence text and project documentation. The upstream T096 build declarations identify candidates for review when deciding what to reuse.
+Stage 2 uses the pinned board definition, pin variant, and linker script from MeshCore. The pin variant retains the Seeed MIT notice. The standalone build links RadioLib 7.8.1 and the pinned Arduino core's SPI and TinyUSB libraries. Other components below are upstream references or candidates for later stages. [Upstream T096 board definition](https://github.com/meshcore-dev/MeshCore/blob/0ec908371c9e3e6c9244edff323990cfcf794a88/boards/heltec_t096.json) · [Upstream pin variant](https://github.com/meshcore-dev/MeshCore/tree/0ec908371c9e3e6c9244edff323990cfcf794a88/variants/heltec_t096) · [Upstream linker script](https://github.com/meshcore-dev/MeshCore/blob/0ec908371c9e3e6c9244edff323990cfcf794a88/boards/nrf52840_s140_v6.ld)
 
 | Component | Terms and follow-up for reuse |
 | --- | --- |
@@ -34,6 +34,7 @@ Stage 0 contains the MeshCore licence text and project documentation. The upstre
 | MicroNMEA, GNSS parser | Upstream declares LGPL-2.1. Verify the exact selected version, preserve notices, and plan for library source and relinking obligations if distributing a statically linked binary. [MicroNMEA licence](https://github.com/stevemarple/MicroNMEA#license) |
 | TFT_eSPI, display driver | Its licence records the Adafruit MIT origin and FreeBSD terms for original code. Check the selected release and included fonts or assets. Retain applicable source notices and reproduce the required notices and disclaimers with binaries. [TFT_eSPI licence](https://github.com/Bodmer/TFT_eSPI/blob/master/license.txt) |
 | Adafruit nRF52 Arduino core, MeshCore fork | The pinned core licence states LGPL-2.1-or-later. Review redistribution and relinking for linked core code, bundled libraries, startup code, and bootloader terms independently. [Pinned core licence](https://github.com/meshcore-dev/Adafruit_nRF52_Arduino/blob/d541301665b40959682252911e57b11df3ee651a/LICENSE) |
+| Adafruit TinyUSB Arduino 3.7.0 | The selected submodule carries the MIT licence. Retain its licence and applicable notices for included components. [Pinned TinyUSB licence](https://github.com/adafruit/Adafruit_TinyUSB_Arduino/blob/7b30ff9e144c1364fcf5db0a491d5dbd3a3660ce/LICENSE) |
 | Nordic SoftDevice headers and any selected vendor binaries | Bundled headers carry Nordic-only use, notice retention, no-endorsement, and binary restrictions. Check the exact SoftDevice package and its binary terms before redistributing firmware that includes it. [Bundled Nordic notice](https://github.com/meshcore-dev/MeshCore/blob/0ec908371c9e3e6c9244edff323990cfcf794a88/lib/nrf52/include/ble.h) |
 | CustomLFS 0.2.3 and filesystem layers | The inspected tag has no root licence file. Verify per-file grants and permissions for the wrapper and underlying filesystem code before reuse. [CustomLFS tag](https://github.com/oltaco/CustomLFS/tree/0.2.3) |
 | Bundled Ed25519 implementation | The component notice requires preserving the notice in source distributions, identifying altered source, and accurately representing origin. [Bundled notice](https://github.com/meshcore-dev/MeshCore/blob/0ec908371c9e3e6c9244edff323990cfcf794a88/lib/ed25519/license.txt) |

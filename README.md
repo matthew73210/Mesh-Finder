@@ -6,7 +6,17 @@ Planned capabilities include passive packet reception, active discovery and targ
 
 ## Development status
 
-Stage 1 completed the [MeshCore and T096 analysis](docs/stage-1-analysis.md). Stage 2, firmware foundation and compilation, awaits approval. See the [project state](agent/PROJECT_STATE.md) and [development checklist](agent/TODO.md).
+Stage 2 provides a receive-only T096 firmware foundation. It reports radio status and LoRa frame counts over USB. GNSS-tagged RF measurements are planned for Stage 3, which awaits approval. See the [project state](agent/PROJECT_STATE.md) and [development checklist](agent/TODO.md).
+
+## Build
+
+From the repository root with PlatformIO Core 6 installed:
+
+```sh
+pio run -e mesh_finder_t096
+```
+
+See the [Stage 2 build record](docs/stage-2-build.md) for the upstream reference build, default listen settings, artifacts, and validation status.
 
 ## Attribution and licence
 

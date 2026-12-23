@@ -27,3 +27,7 @@
 - Validate the flash budget before choosing a storage backend. Keep the storage format, solver and display interaction design open.
 
 See the [Stage 1 analysis](../docs/stage-1-analysis.md) for the source trace and Stage 2 handoff.
+
+## Stage 2 foundation
+
+The standalone target depends on the T096 board configuration, Arduino core, TinyUSB CDC and RadioLib. It processes receive events in a single loop, rearms the radio after each frame, and reports aggregate PHY counts over USB. Stage 3 can capture the receive timestamp, RSSI and SNR for the completed frame before re-arming, then associate a GNSS fix. See the [Stage 2 build record](../docs/stage-2-build.md).
