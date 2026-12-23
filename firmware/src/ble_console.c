@@ -15,6 +15,7 @@ struct console_line {
 };
 
 K_MSGQ_DEFINE(ble_lines, sizeof(struct console_line), 16, 4);
+K_SEM_DEFINE(pairing_changed, 0, 1);
 
 static struct k_spinlock link_lock;
 static struct bt_conn *peer;
@@ -23,6 +24,52 @@ static bool subscribed;
 static bool authenticated;
 static atomic_t pairing_code = ATOMIC_INIT(-1);
 static atomic_t dropped_lines;
+
+#ifdef CONFIG_MESH_FINDER_PAIRING_DEBUG
+struct pairing_event {
+	const char *format;
+	int value;
+	int extra;
+};
+
+K_MSGQ_DEFINE(pairing_events, sizeof(struct pairing_event), 16, 4);
+static atomic_t pairing_event_drops;
+
+static void trace_pairing(const char *format, int value, int extra)
+{
+	const struct pairing_event event = {format, value, extra};
+
+	if (k_msgq_put(&pairing_events, &event, K_NO_WAIT) != 0) {
+		atomic_inc(&pairing_event_drops);
+	}
+}
+
+void ble_console_print_pairing_events(void)
+{
+	struct pairing_event event;
+
+	while (k_msgq_get(&pairing_events, &event, K_NO_WAIT) == 0) {
+		printk(event.format, event.value, event.extra);
+	}
+	const long drops = (long)atomic_set(&pairing_event_drops, 0);
+
+	if (drops != 0) {
+		printk("BLE pairing_events_dropped=%ld\n", drops);
+	}
+}
+#else
+#define trace_pairing(format, value, extra) do { } while (0)
+
+void ble_console_print_pairing_events(void)
+{
+}
+#endif
+
+static void set_passkey(int passkey)
+{
+	atomic_set(&pairing_code, passkey);
+	k_sem_give(&pairing_changed);
+}
 
 static const struct bt_data advertising[] = {
 	BT_DATA_BYTES(BT_DATA_FLAGS, BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR),
@@ -52,6 +99,7 @@ static void start_advertising(struct k_work *work)
 
 static void connected(struct bt_conn *conn, uint8_t error)
 {
+	trace_pairing("BLE connected error=%d\n", error, 0);
 	if (error == 0) {
 		k_spinlock_key_t key = k_spin_lock(&link_lock);
 
@@ -72,7 +120,8 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
 	subscribed = false;
 	authenticated = false;
 	k_spin_unlock(&link_lock, key);
-	atomic_set(&pairing_code, -1);
+	set_passkey(-1);
+	trace_pairing("BLE disconnected reason=%d\n", reason, 0);
 	if (previous != NULL) {
 		bt_conn_unref(previous);
 	}
@@ -91,7 +140,7 @@ static void security_changed(struct bt_conn *conn, bt_security_t level, enum bt_
 
 	authenticated = err == BT_SECURITY_ERR_SUCCESS && level >= BT_SECURITY_L3;
 	k_spin_unlock(&link_lock, key);
-	atomic_set(&pairing_code, -1);
+	trace_pairing("BLE security_changed level=%d error=%d\n", level, err);
 }
 
 BT_CONN_CB_DEFINE(console_link) = {
@@ -104,18 +153,55 @@ BT_CONN_CB_DEFINE(console_link) = {
 static void passkey_display(struct bt_conn *conn, unsigned int passkey)
 {
 	ARG_UNUSED(conn);
-	atomic_set(&pairing_code, passkey);
+	trace_pairing("BLE passkey_display pin=%06d\n", (int)passkey, 0);
+	set_passkey((int)passkey);
 }
 
 static void pairing_cancel(struct bt_conn *conn)
 {
 	ARG_UNUSED(conn);
-	atomic_set(&pairing_code, -1);
+	trace_pairing("BLE pairing_cancel\n", 0, 0);
+	set_passkey(-1);
 }
 
+#ifdef CONFIG_MESH_FINDER_PAIRING_DEBUG
+static enum bt_security_err trace_pairing_request(struct bt_conn *conn,
+						 const struct bt_conn_pairing_feat *const feat)
+{
+	ARG_UNUSED(conn);
+	trace_pairing("BLE pairing_request io=%d auth_req=%d\n",
+		      feat->io_capability, feat->auth_req);
+	return BT_SECURITY_ERR_SUCCESS;
+}
+#endif
+
 static const struct bt_conn_auth_cb auth_callbacks = {
+#ifdef CONFIG_MESH_FINDER_PAIRING_DEBUG
+	.pairing_accept = trace_pairing_request,
+#endif
 	.passkey_display = passkey_display,
 	.cancel = pairing_cancel,
+};
+
+static void pairing_complete(struct bt_conn *conn, bool bonded)
+{
+	ARG_UNUSED(conn);
+	ARG_UNUSED(bonded);
+	trace_pairing("BLE pairing_complete bonded=%d\n", bonded, 0);
+	set_passkey(-1);
+}
+
+static void pairing_failed(struct bt_conn *conn, enum bt_security_err reason)
+{
+	ARG_UNUSED(conn);
+	ARG_UNUSED(reason);
+	trace_pairing("BLE pairing_failed reason=%d\n", reason, 0);
+	set_passkey(-1);
+}
+
+static struct bt_conn_auth_info_cb pairing_callbacks = {
+	.pairing_complete = pairing_complete,
+	.pairing_failed = pairing_failed,
 };
 
 static void notify_changed(enum bt_nus_send_status status)
@@ -130,6 +216,7 @@ static void notify_changed(enum bt_nus_send_status status)
 	}
 	subscribed = enabled;
 	k_spin_unlock(&link_lock, key);
+	trace_pairing("BLE uart_notifications enabled=%d\n", enabled, 0);
 }
 
 static struct bt_nus_cb nus_callbacks = {
@@ -186,6 +273,11 @@ int ble_console_init(void)
 {
 	int rc = bt_conn_auth_cb_register(&auth_callbacks);
 
+	trace_pairing("BLE auth_register rc=%d\n", rc, 0);
+	if (rc == 0) {
+		rc = bt_conn_auth_info_cb_register(&pairing_callbacks);
+		trace_pairing("BLE pairing_info_register rc=%d\n", rc, 0);
+	}
 	if (rc == 0) {
 		rc = bt_nus_init(&nus_callbacks);
 	}
@@ -207,15 +299,14 @@ uint32_t ble_console_session(void)
 	return session;
 }
 
-bool ble_console_passkey(unsigned int *passkey)
+int ble_console_passkey(void)
 {
-	const atomic_val_t code = atomic_get(&pairing_code);
+	return (int)atomic_get(&pairing_code);
+}
 
-	if (code < 0) {
-		return false;
-	}
-	*passkey = (unsigned int)code;
-	return true;
+void ble_console_wait_for_pairing_change(void)
+{
+	k_sem_take(&pairing_changed, K_MSEC(100));
 }
 
 void ble_console_write(uint32_t session, const char *line)

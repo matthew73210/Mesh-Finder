@@ -8,6 +8,8 @@
    - [x] **Stage 3T — GNSS, RF and screen hardware test.** [Hardware test result](../docs/stage-3-zephyr.md#stage-3t-result)
 4. [x] Passive node discovery and T096 Nodes page. [Stage 4 build record](../docs/stage-4-discovery.md)
    - [x] Bluetooth LE survey console for iPhone testing. [Connection instructions](../docs/stage-4-bluetooth.md)
+   - [x] iPhone BLE advertising and connection.
+   - [ ] iPhone PIN display, authentication, and UART receipt. [Pairing retest](../docs/stage-4-bluetooth.md#missing-pin-retest)
    - [ ] **Stage 4T — discovery, screen, and iPhone Bluetooth hardware test.**
 5. [ ] Active discovery and pinging.
 6. [ ] Persistent measurement storage.

@@ -8,7 +8,9 @@
 
 int ble_console_init(void);
 uint32_t ble_console_session(void);
-bool ble_console_passkey(unsigned int *passkey);
+int ble_console_passkey(void);
+void ble_console_wait_for_pairing_change(void);
+void ble_console_print_pairing_events(void);
 void ble_console_write(uint32_t session, const char *line);
 long ble_console_drops(void);
 

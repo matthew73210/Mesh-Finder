@@ -1,0 +1,10 @@
+mainmenu "Mesh-Finder"
+
+config MESH_FINDER_PAIRING_DEBUG
+	bool "USB Bluetooth pairing diagnostics"
+	depends on BT_SMP
+	select BT_SMP_APP_PAIRING_ACCEPT
+	help
+	  Trace pairing over USB, including the temporary six-digit passkey.
+
+source "Kconfig.zephyr"

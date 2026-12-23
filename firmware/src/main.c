@@ -285,11 +285,6 @@ static int show_nodes(int radio_result, bool ble_streaming)
 				 node->key[0], node->key[1], node->key[2], node->key[3]);
 		}
 	}
-	unsigned int passkey;
-
-	if (ble_console_passkey(&passkey)) {
-		snprintk(header, sizeof(header), "BT PIN %06u", passkey);
-	}
 	return render_lines(lines, ARRAY_SIZE(lines));
 }
 
@@ -317,14 +312,17 @@ static int show_status(const struct survey_state *status, const char *gnss,
 		snprintk(signal_line, sizeof(signal_line), "%d dBm %d dB",
 			 status->latest_packet.rssi_dbm, status->latest_packet.snr_db);
 	}
-	unsigned int passkey;
-
-	if (ble_console_passkey(&passkey)) {
-		snprintk(header, sizeof(header), "BT PIN %06u", passkey);
-	} else {
-		snprintk(header, sizeof(header), "Mesh-Finder%s", ble_streaming ? " BT" : "");
-	}
+	snprintk(header, sizeof(header), "Mesh-Finder%s", ble_streaming ? " BT" : "");
 	const char *const lines[] = {header, radio_line, gps_line, count_line, signal_line};
+	return render_lines(lines, ARRAY_SIZE(lines));
+}
+
+static int show_pairing(int passkey)
+{
+	char code[17];
+	const char *const lines[] = {"Bluetooth PIN", "", code, "", "Enter on iPhone"};
+
+	snprintk(code, sizeof(code), "     %06d", passkey);
 	return render_lines(lines, ARRAY_SIZE(lines));
 }
 
@@ -341,10 +339,12 @@ int main(void)
 		}
 	}
 	const int radio_result = config_result == 0 ? rx_result : config_result;
-	int screen_result = init_screen();
+	const int screen_init = init_screen();
+	int screen_result = screen_init;
 	const int ble_result = ble_console_init();
 	bool panel_on = false;
 	struct console_outputs previous = {0};
+	int last_screen_passkey = -1;
 	int64_t next_status_ms = 0;
 	int64_t next_screen_ms = 0;
 
@@ -359,11 +359,16 @@ int main(void)
 		const bool console_open = outputs.usb || outputs.ble_session != 0;
 		const bool new_listener = (outputs.usb && !previous.usb) ||
 			(outputs.ble_session != 0 && outputs.ble_session != previous.ble_session);
+		const int passkey = ble_console_passkey();
+		const bool pairing_changed = passkey != last_screen_passkey;
+		const bool refresh = pairing_changed ||
+			(now_ms >= next_screen_ms && (passkey < 0 || screen_result != 0));
 
-		process_adverts(outputs);
+		if (outputs.usb) {
+			ble_console_print_pairing_events();
+		}
 
-		if (now_ms >= next_screen_ms || (console_open &&
-		    (new_listener || now_ms >= next_status_ms))) {
+		if (refresh || (console_open && (new_listener || now_ms >= next_status_ms))) {
 			k_spinlock_key_t key = k_spin_lock(&status_lock);
 			const struct survey_state status = survey;
 
@@ -371,12 +376,19 @@ int main(void)
 
 			const char *const gnss = gps_status(&status, k_uptime_get());
 
-			if (now_ms >= next_screen_ms) {
+			if (refresh) {
 				next_screen_ms = now_ms + 1000;
-				if (screen_result == 0) {
-					screen_result = atomic_get(&status_page) ?
-						show_status(&status, gnss, radio_result, outputs.ble_session != 0) :
-						show_nodes(radio_result, outputs.ble_session != 0);
+				const int previous_screen_result = screen_result;
+
+				if (screen_init == 0) {
+					if (passkey >= 0) {
+						screen_result = show_pairing(passkey);
+					} else if (atomic_get(&status_page)) {
+						screen_result = show_status(&status, gnss, radio_result,
+									    outputs.ble_session != 0);
+					} else {
+						screen_result = show_nodes(radio_result, outputs.ble_session != 0);
+					}
 					if (screen_result == 0 && !panel_on) {
 						screen_result = display_blanking_off(screen);
 						if (screen_result == 0) {
@@ -385,6 +397,11 @@ int main(void)
 						}
 					}
 				}
+				if (IS_ENABLED(CONFIG_MESH_FINDER_PAIRING_DEBUG) && outputs.usb &&
+				    (pairing_changed || (passkey >= 0 && screen_result != previous_screen_result))) {
+					printk("BLE pairing_screen active=%d rc=%d\n", passkey >= 0, screen_result);
+				}
+				last_screen_passkey = passkey;
 			}
 
 			if (console_open && (new_listener || now_ms >= next_status_ms)) {
@@ -403,6 +420,7 @@ int main(void)
 			}
 		}
 
+		process_adverts(outputs);
 		struct observation packet;
 
 		for (int i = 0; i < 8 && k_msgq_get(&console_packets, &packet, K_NO_WAIT) == 0; ++i) {
@@ -411,6 +429,6 @@ int main(void)
 			}
 		}
 		previous = outputs;
-		k_sleep(K_MSEC(100));
+		ble_console_wait_for_pairing_change();
 	}
 }
