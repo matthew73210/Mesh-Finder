@@ -6,11 +6,12 @@
    - [x] **Stage 2T — T096 hardware test and console analysis.** Verified UF2 boot, console, receiver startup, and LoRa PHY reception. [Hardware test result](../docs/stage-2-testing.md#result--pass)
 3. [x] GNSS and RF measurement acquisition on the Zephyr/NCS foundation, with a status screen.
    - [x] **Stage 3T — GNSS, RF and screen hardware test.** [Hardware test result](../docs/stage-3-zephyr.md#stage-3t-result)
-4. [ ] Passive node discovery.
+4. [x] Passive node discovery and T096 Nodes page. [Stage 4 build record](../docs/stage-4-discovery.md)
+   - [ ] **Stage 4T — discovery and screen hardware test.**
 5. [ ] Active discovery and pinging.
 6. [ ] Persistent measurement storage.
 7. [ ] Mathematical localisation algorithm.
 8. [ ] On-device user interface, including packet detail and satellite information screens.
 9. [ ] Hardware validation and field testing.
 
-Stage 3T passed. Stage 4 awaits user approval. [Hardware test result](../docs/stage-3-zephyr.md#stage-3t-result)
+Stage 4 software is complete. Stage 4T hardware testing is pending. [Test instructions](../docs/stage-4-discovery.md#hardware-test)

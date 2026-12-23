@@ -40,6 +40,8 @@
 
 ## Third-party licence considerations
 
+Stage 4 links Monocypher 4.0.3 from its upstream repository for public advert signature verification. The west manifest pins commit `ab2b16dd619ad5f6979a4fbe69cfa324a6fcc35f`. The library is offered under BSD-2-Clause or CC0-1.0, and the original licence accompanies the firmware build. [Pinned upstream](https://github.com/LoupVaillant/Monocypher/tree/ab2b16dd619ad5f6979a4fbe69cfa324a6fcc35f) · [Licence copy](../firmware/licenses/Monocypher-LICENCE.md)
+
 Stage 2 uses the pinned board definition, pin variant, and linker script from MeshCore. The pin variant retains the Seeed MIT notice. The standalone build links RadioLib 7.8.1 and the pinned Arduino core's SPI and TinyUSB libraries. Other components below are upstream references or candidates for later stages. [Upstream T096 board definition](https://github.com/meshcore-dev/MeshCore/blob/0ec908371c9e3e6c9244edff323990cfcf794a88/boards/heltec_t096.json) · [Upstream pin variant](https://github.com/meshcore-dev/MeshCore/tree/0ec908371c9e3e6c9244edff323990cfcf794a88/variants/heltec_t096) · [Upstream linker script](https://github.com/meshcore-dev/MeshCore/blob/0ec908371c9e3e6c9244edff323990cfcf794a88/boards/nrf52840_s140_v6.ld)
 
 | Component | Terms and follow-up for reuse |

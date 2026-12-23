@@ -12,6 +12,10 @@ Flash the Stage 3 UF2 and record startup, screen output, GNSS acquisition, and r
 
 **Result:** Passed. The console confirmed GNSS and RF acquisition, and the operator confirmed the basic screen worked. [Stage 3T results](../docs/stage-3-zephyr.md#stage-3t-result)
 
+## Stage 4T · Passive discovery and screen hardware test
+
+Flash the Stage 4 UF2 and capture a known node's first advert and a repeat. Verify that the name appears on the Nodes page, the repeat leaves the node count unchanged, and the USER button switches between Nodes and RF/GNSS status. If a relay is available, check the forwarded route marker. Record the paired packet and advert lines alongside the screen observations. Hardware results are pending. [Test instructions](../docs/stage-4-discovery.md#hardware-test)
+
 ## Prototype evidence and later tests
 
 Stages 0 and 1 validated documentation, repository metadata, and source evidence. Stage 2 completed the reference and standalone builds, static receive-only checks, and host mock checks. See the [Stage 2 build record](../docs/stage-2-build.md). For future runs, record the commit, test conditions, results, and failures. For hardware runs, also record the board revision, firmware versions, regional configuration, and radio gain settings.

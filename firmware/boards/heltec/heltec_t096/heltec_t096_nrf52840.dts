@@ -8,6 +8,7 @@
 /dts-v1/;
 #include <nordic/nrf52840_qiaa.dtsi>
 #include <zephyr/dt-bindings/lora/sx126x.h>
+#include <zephyr/dt-bindings/input/input-event-codes.h>
 #include "heltec_t096_nrf52840-pinctrl.dtsi"
 
 / {
@@ -26,7 +27,17 @@
 		lora0 = &lora;
 		survey-gnss = &gnss;
 		survey-backlight = &panel_backlight;
+		survey-buttons = &buttons;
 	};
+	buttons: buttons {
+		compatible = "gpio-keys";
+
+		user-button {
+			gpios = <&gpio1 10 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+			zephyr,code = <INPUT_KEY_0>;
+		};
+	};
+
 	leds {
 		compatible = "gpio-leds";
 		panel_backlight: backlight {

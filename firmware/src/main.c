@@ -1,5 +1,6 @@
 #include <errno.h>
 #include <stdint.h>
+#include <string.h>
 #include <zephyr/device.h>
 #include <zephyr/display/cfb.h>
 #include <zephyr/drivers/display.h>
@@ -8,9 +9,12 @@
 #include <zephyr/drivers/lora.h>
 #include <zephyr/drivers/uart.h>
 #include <zephyr/kernel.h>
+#include <zephyr/input/input.h>
+#include <zephyr/sys/util.h>
 #include <zephyr/sys/printk.h>
 
 #include "survey.h"
+#include "discovery.h"
 
 static const struct device *const radio = DEVICE_DT_GET(DT_ALIAS(lora0));
 static const struct device *const gps = DEVICE_DT_GET(DT_ALIAS(survey_gnss));
@@ -32,9 +36,32 @@ static struct lora_modem_config listen_config = {
 
 K_MSGQ_DEFINE(console_packets, sizeof(struct observation), 32, 8);
 
+struct advert_frame {
+	uint32_t packet;
+	uint16_t length;
+	uint8_t bytes[MESHCORE_ADVERT_MAX_BYTES];
+};
+
+K_MSGQ_DEFINE(advert_frames, sizeof(struct advert_frame), 8, 4);
+
 static struct k_spinlock status_lock;
 static struct survey_state survey;
+static struct discovery nodes;
 static atomic_t console_drops;
+static atomic_t advert_drops;
+static atomic_t status_page;
+static uint32_t rejected_adverts;
+
+static void page_button(struct input_event *event, void *user_data)
+{
+	ARG_UNUSED(user_data);
+
+	if (event->type == INPUT_EV_KEY && event->code == INPUT_KEY_0 && event->value == 1) {
+		atomic_xor(&status_page, 1);
+	}
+}
+
+INPUT_CALLBACK_DEFINE(DEVICE_DT_GET(DT_ALIAS(survey_buttons)), page_button, NULL);
 
 static void receive_fix(const struct device *dev, const struct gnss_data *data)
 {
@@ -83,6 +110,41 @@ static void receive_frame(const struct device *dev, uint8_t *data,
 
 	if (k_msgq_put(&console_packets, &packet, K_NO_WAIT) != 0) {
 		atomic_inc(&console_drops);
+	}
+
+	if (meshcore_advert_candidate(data, size)) {
+		struct advert_frame frame = {.packet = packet.number, .length = size};
+
+		memcpy(frame.bytes, data, size);
+		if (k_msgq_put(&advert_frames, &frame, K_NO_WAIT) != 0) {
+			atomic_inc(&advert_drops);
+		}
+	}
+}
+
+static void process_adverts(bool console_open)
+{
+	struct advert_frame frame;
+
+	for (int i = 0; i < 2 && k_msgq_get(&advert_frames, &frame, K_NO_WAIT) == 0; ++i) {
+		struct meshcore_advert advert;
+
+		if (!meshcore_decode_advert(frame.bytes, frame.length, &advert)) {
+			rejected_adverts++;
+			continue;
+		}
+		const bool added = discovery_record(&nodes, &advert);
+
+		if (console_open) {
+			char key[MESHCORE_KEY_BYTES * 2 + 1];
+			const char *path = advert.path == ADVERT_ZERO_HOP ? "zero-hop" :
+				advert.path == ADVERT_FLOOD_RELAY ? "flood-relay" : "direct-path";
+
+			bin2hex(advert.key, sizeof(advert.key), key, sizeof(key));
+			printk("advert packet=%u node=%s name=\"%s\" role=%u path=%s hops=%u new=%d\n",
+			       frame.packet, key, nodes.recent[0].name, nodes.recent[0].role,
+			       path, advert.hops, added);
+		}
 	}
 }
 
@@ -150,8 +212,47 @@ static int init_screen(void)
 	return -ENOENT;
 }
 
-static int update_screen(const struct survey_state *status, const char *gnss,
-			 int radio_result)
+static int render_lines(const char *const *lines, size_t count)
+{
+	int rc = cfb_framebuffer_clear(screen, false);
+
+	for (size_t i = 0; i < count && rc == 0; ++i) {
+		rc = cfb_print(screen, lines[i], 0, i * 16);
+	}
+	return rc == 0 ? cfb_framebuffer_finalize(screen) : rc;
+}
+
+static int show_nodes(int radio_result)
+{
+	char header[17];
+	char rows[4][17] = {0};
+	const char *lines[] = {header, rows[0], rows[1], rows[2], rows[3]};
+
+	if (radio_result != 0) {
+		snprintk(header, sizeof(header), "Radio error %d", radio_result);
+	} else {
+		snprintk(header, sizeof(header), "Nodes %u", (unsigned int)nodes.count);
+	}
+	if (nodes.count == 0 && radio_result == 0) {
+		snprintk(rows[0], sizeof(rows[0]), "Awaiting advert");
+	}
+	for (size_t i = 0; i < MIN(nodes.count, ARRAY_SIZE(rows)); ++i) {
+		const struct meshcore_advert *node = &nodes.recent[i];
+		const char marker = node->path == ADVERT_ZERO_HOP ? '0' :
+			node->path == ADVERT_FLOOD_RELAY ? 'R' : '?';
+
+		if (node->name[0] != '\0') {
+			snprintk(rows[i], sizeof(rows[i]), "%c %.14s", marker, node->name);
+		} else {
+			snprintk(rows[i], sizeof(rows[i]), "%c %02x%02x%02x%02x", marker,
+				 node->key[0], node->key[1], node->key[2], node->key[3]);
+		}
+	}
+	return render_lines(lines, ARRAY_SIZE(lines));
+}
+
+static int show_status(const struct survey_state *status, const char *gnss,
+		       int radio_result)
 {
 	char radio_line[17];
 	char gps_line[17];
@@ -174,12 +275,7 @@ static int update_screen(const struct survey_state *status, const char *gnss,
 			 status->latest_packet.rssi_dbm, status->latest_packet.snr_db);
 	}
 	const char *const lines[] = {"Mesh-Finder", radio_line, gps_line, count_line, signal_line};
-	int rc = cfb_framebuffer_clear(screen, false);
-
-	for (size_t i = 0; i < ARRAY_SIZE(lines) && rc == 0; ++i) {
-		rc = cfb_print(screen, lines[i], 0, i * 16);
-	}
-	return rc == 0 ? cfb_framebuffer_finalize(screen) : rc;
+	return render_lines(lines, ARRAY_SIZE(lines));
 }
 
 int main(void)
@@ -207,6 +303,8 @@ int main(void)
 		const bool console_open = device_is_ready(console) &&
 			uart_line_ctrl_get(console, UART_LINE_CTRL_DTR, &dtr) == 0 && dtr != 0;
 
+		process_adverts(console_open);
+
 		if (now_ms >= next_screen_ms || (console_open &&
 		    (!console_was_open || now_ms >= next_status_ms))) {
 			k_spinlock_key_t key = k_spin_lock(&status_lock);
@@ -219,7 +317,8 @@ int main(void)
 			if (now_ms >= next_screen_ms) {
 				next_screen_ms = now_ms + 1000;
 				if (screen_result == 0) {
-					screen_result = update_screen(&status, gnss, radio_result);
+					screen_result = atomic_get(&status_page) ?
+						show_status(&status, gnss, radio_result) : show_nodes(radio_result);
 					if (screen_result == 0 && !panel_on) {
 						screen_result = display_blanking_off(screen);
 						if (screen_result == 0) {
@@ -232,13 +331,14 @@ int main(void)
 
 			if (console_open && (!console_was_open || now_ms >= next_status_ms)) {
 				next_status_ms = now_ms + 5000;
-				printk("Mesh-Finder stage=3 mode=rx-only t_ms=%lld ready=%d config=%d rx=%d"
+				printk("Mesh-Finder stage=4 mode=rx-only t_ms=%lld ready=%d config=%d rx=%d"
 				       " frames=%u tagged=%u gnss=%s gnss_updates=%u sats=%u"
-				       " screen=%d console_drops=%ld\n",
+				       " screen=%d console_drops=%ld nodes=%u advert_drops=%ld rejected_adverts=%u\n",
 				       (long long)now_ms, radio_ready, config_result, rx_result,
 				       status.latest_packet.number, status.tagged_packets, gnss,
 				       status.gnss_updates, status.latest_fix.satellites,
-				       screen_result, (long)atomic_get(&console_drops));
+				       screen_result, (long)atomic_get(&console_drops), (unsigned int)nodes.count,
+				       (long)atomic_get(&advert_drops), rejected_adverts);
 			}
 		}
 

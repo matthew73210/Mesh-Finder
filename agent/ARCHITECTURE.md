@@ -64,3 +64,7 @@ The earlier Stage 2 and Stage 3 records document the PlatformIO/Arduino prototyp
 ## Zephyr Stage 3 acquisition
 
 A LoRa callback stores each packet's metrics and receive timestamp as one observation. The Zephyr GNSS callback publishes the current fix. The survey state attaches it to packets only while valid and within 2.5 seconds of publication. A bounded diagnostic queue feeds the console, and the last observation feeds the local ST7735S status screen. Hardware validation is the Stage 3T checkpoint. [Acquisition and screen notes](../docs/stage-3-zephyr.md)
+
+## Zephyr Stage 4 discovery
+
+A separate bounded queue takes candidate adverts from the LoRa callback. The main thread validates the public adverts with pinned Monocypher and updates a RAM table keyed by full public key. Screen entries show recently heard advertisers and observed route evidence. Packet metrics stay with each RF observation. [Discovery and screen notes](../docs/stage-4-discovery.md)
