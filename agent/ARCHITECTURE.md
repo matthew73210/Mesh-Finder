@@ -31,3 +31,7 @@ See the [Stage 1 analysis](../docs/stage-1-analysis.md) for the source trace and
 ## Stage 2 foundation
 
 The standalone target depends on the T096 board configuration, Arduino core, TinyUSB CDC and RadioLib. It processes receive events in a single loop, rearms the radio after each frame, and reports aggregate PHY counts over USB. Stage 3 can capture the receive timestamp, RSSI and SNR for the completed frame before re-arming, then associate a GNSS fix. See the [Stage 2 build record](../docs/stage-2-build.md).
+
+## Stage 3 acquisition
+
+The receive loop captures RF metrics before re-arming and associates the latest eligible GGA fix. A single bounded parser handles GNSS UART input. The latest observation is held in RAM with an explicit optional fix. The 2.5-second age limit is provisional until physical timing is measured. See the [Stage 3 acquisition record](../docs/stage-3-acquisition.md).

@@ -17,6 +17,7 @@
 - MCU peripherals and electrical specifications. [Nordic nRF52840 Product Specification](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/keyfeatures_html5.html?contentId=lQyrwMZHlFE5yAQpDbfoWQ)
 - LoRa transceiver documentation and datasheet links. [Semtech SX1262](https://www.semtech.com/products/wireless-rf/lora-connect/sx1262)
 - GNSS receiver interfaces and electrical specifications. [Unicore UC6580 datasheet](https://en.unicore.com/uploads/file/uc6580-datasheet-en-r1-1.pdf)
+- UC6580 GGA fields and position quality codes. [Unicore UFirebird II protocol specification](https://en.unicore.com/uploads/file/UFirebirdII%20Series%20Protocol%20Specification_EN_R1.5.pdf#page=18)
 
 ## Localisation and propagation research
 

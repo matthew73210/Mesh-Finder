@@ -6,7 +6,7 @@ Planned capabilities include passive packet reception, active discovery and targ
 
 ## Development status
 
-Stage 2 provides a receive-only T096 firmware foundation. It reports radio status and LoRa frame counts over USB. GNSS-tagged RF measurements are planned for Stage 3, which awaits approval. See the [project state](agent/PROJECT_STATE.md) and [development checklist](agent/TODO.md).
+Stage 3 adds on-device RSSI and SNR acquisition with GNSS tagging when a fresh fix is available. The latest observation is retained in RAM. Hardware validation is pending, and Stage 4 passive node discovery awaits approval. See the [acquisition notes](docs/stage-3-acquisition.md), [project state](agent/PROJECT_STATE.md) and [development checklist](agent/TODO.md).
 
 ## Build
 
