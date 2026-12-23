@@ -1,0 +1,14 @@
+manifest:
+  projects:
+    - name: nrf
+      url: https://github.com/nrfconnect/sdk-nrf.git
+      revision: 6df3695c42f7e3d0ae1d1a2632b3754c49e934f8 # NCS v3.4.3
+      import:
+        name-allowlist:
+          - zephyr
+          - cmsis
+          - cmsis_6
+          - hal_nordic
+          - loramac-node
+          - nrfxlib
+          - openthread

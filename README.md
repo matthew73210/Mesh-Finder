@@ -6,17 +6,11 @@ Planned capabilities include passive packet reception, active discovery and targ
 
 ## Development status
 
-Mesh-Finder's selected firmware architecture is Zephyr with nRF Connect SDK, with UF2 builds for the Heltec T096. Stage 1 has verified the existing ZephCore T096 target and assessed components for reuse. The Zephyr/NCS foundation awaits approval. See the [project state](agent/PROJECT_STATE.md) and [development checklist](agent/TODO.md).
+Mesh-Finder's Stage 2 Zephyr/NCS firmware is receive-only and builds a drag-and-drop UF2 for the Heltec T096. The next checkpoint is the [Stage 2T hardware test](docs/stage-2-testing.md), which uses console output from the physical unit. See the [project state](agent/PROJECT_STATE.md) and [development checklist](agent/TODO.md).
 
-## Earlier prototype build
+## Build
 
-From the repository root with PlatformIO Core 6 installed:
-
-```sh
-pio run -e mesh_finder_t096
-```
-
-This command builds the earlier PlatformIO/Arduino prototype. See the [prototype build record](docs/stage-2-build.md) and [acquisition notes](docs/stage-3-acquisition.md) for its measured results and hardware validation status.
+Use the [Zephyr build record](docs/stage-2-zephyr.md) to reproduce the standalone UF2 with the pinned NCS workspace. The [prototype build record](docs/stage-2-build.md) covers the earlier PlatformIO/Arduino implementation.
 
 ## Attribution and licence
 

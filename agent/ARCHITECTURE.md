@@ -55,8 +55,8 @@ ZephCore's receive-only Observer is an ESP32 Wi-Fi/MQTT role. Its receive-only c
 
 ### Foundation acceptance
 
-Before feature work resumes, build a standalone receive-only T096 UF2 with the pinned NCS SDK. Inspect the resolved Devicetree and Kconfig for the required pins, peripherals, power polarity and radio binding. Verify the app image fits and addresses only the selected app partition. On the physical board, confirm the bootloader layout, LoRa RX and gain state, GNSS reception, and peripheral power sequencing. Revalidate packet metrics and GNSS acquisition on the Zephyr baseline before treating the Stage 3 behaviour as available there.
+The [Stage 2 Zephyr build](../docs/stage-2-zephyr.md) pins NCS v3.4.3 and uses its native SX126x backend. The receive-only application holds CTX low through a board GPIO hog and uses native UF2 generation. The [Stage 2T hardware checkpoint](../docs/stage-2-testing.md) verifies boot, radio startup and reception from the console capture before Stage 3 adds GNSS and measurement acquisition.
 
 ## Earlier prototype evidence
 
-The Stage 2 and Stage 3 build records document the PlatformIO/Arduino prototype and its hardware and measurement findings. The selected architecture still needs a Zephyr/NCS foundation and acquisition build. [Stage 2 build record](../docs/stage-2-build.md) · [Stage 3 acquisition record](../docs/stage-3-acquisition.md)
+The earlier Stage 2 and Stage 3 records document the PlatformIO/Arduino prototype and its hardware and measurement findings. The Stage 3 acquisition logic remains to be implemented on the selected Zephyr/NCS foundation. [Prototype build record](../docs/stage-2-build.md) · [Prototype acquisition record](../docs/stage-3-acquisition.md)

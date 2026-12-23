@@ -1,0 +1,131 @@
+/*
+ * Copyright (c) 2026 ZephCore
+ * SPDX-License-Identifier: MIT
+ *
+ * Receive-only board subset adapted from ZephCore's Heltec T096 target.
+ */
+
+/dts-v1/;
+#include <nordic/nrf52840_qiaa.dtsi>
+#include <zephyr/dt-bindings/lora/sx126x.h>
+#include "heltec_t096_nrf52840-pinctrl.dtsi"
+
+/ {
+	model = "Heltec Mesh Node T096";
+	compatible = "heltec,t096";
+
+	chosen {
+		zephyr,sram = &sram0;
+		zephyr,flash = &flash0;
+		zephyr,code-partition = &code_partition;
+		zephyr,console = &cdc_acm_uart;
+	};
+
+	aliases {
+		lora0 = &lora;
+	};
+};
+
+&gpio0 {
+	status = "okay";
+
+	/* Establish safe output levels for peripherals unused during bring-up. */
+	gnss_disable {
+		gpio-hog;
+		gpios = <6 GPIO_ACTIVE_HIGH>;
+		output-high;
+	};
+
+	peripheral_power_off {
+		gpio-hog;
+		gpios = <26 GPIO_ACTIVE_HIGH>;
+		output-low;
+	};
+
+	fem_supply_enable {
+		gpio-hog;
+		gpios = <30 GPIO_ACTIVE_HIGH>;
+		output-high;
+	};
+};
+
+&gpio1 {
+	status = "okay";
+
+	/* CTX low selects the KCT8103L receive LNA path. DIO2 switches RF. */
+	fem_receive_path {
+		gpio-hog;
+		gpios = <9 GPIO_ACTIVE_HIGH>;
+		output-low;
+	};
+};
+
+&gpiote {
+	status = "okay";
+};
+
+&spi2 {
+	compatible = "nordic,nrf-spim";
+	status = "okay";
+	cs-gpios = <&gpio0 5 GPIO_ACTIVE_LOW>;
+	pinctrl-0 = <&spi2_default>;
+	pinctrl-1 = <&spi2_sleep>;
+	pinctrl-names = "default", "sleep";
+
+	lora: lora@0 {
+		compatible = "semtech,sx1262";
+		reg = <0>;
+		spi-max-frequency = <8000000>;
+		reset-gpios = <&gpio0 16 GPIO_ACTIVE_LOW>;
+		busy-gpios = <&gpio0 19 GPIO_ACTIVE_HIGH>;
+		dio1-gpios = <&gpio0 21 (GPIO_PULL_DOWN | GPIO_ACTIVE_HIGH)>;
+		antenna-enable-gpios = <&gpio0 12 GPIO_ACTIVE_HIGH>;
+		dio2-tx-enable;
+		dio3-tcxo-voltage = <SX126X_DIO3_TCXO_1V8>;
+		tcxo-power-startup-delay-ms = <5>;
+		rx-boosted;
+	};
+};
+
+zephyr_udc0: &usbd {
+	status = "okay";
+
+	cdc_acm_uart: cdc-acm-uart {
+		compatible = "zephyr,cdc-acm-uart";
+	};
+};
+
+&flash0 {
+	partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		softdevice_partition: partition@0 {
+			label = "softdevice";
+			reg = <0x00000000 0x00026000>;
+			read-only;
+		};
+
+		code_partition: partition@26000 {
+			label = "Application";
+			reg = <0x00026000 0x000aa000>;
+		};
+
+		settings_partition: partition@d0000 {
+			label = "settings";
+			reg = <0x000d0000 0x00004000>;
+		};
+
+		lfs_partition: partition@d4000 {
+			label = "lfs";
+			reg = <0x000d4000 0x00020000>;
+		};
+
+		uf2_partition: partition@f4000 {
+			label = "UF2";
+			reg = <0x000f4000 0x0000c000>;
+			read-only;
+		};
+	};
+};
