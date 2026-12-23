@@ -11,12 +11,15 @@
 #include <zephyr/drivers/uart.h>
 #include <zephyr/kernel.h>
 #include <zephyr/input/input.h>
+#include <zephyr/random/random.h>
 #include <zephyr/sys/util.h>
 #include <zephyr/sys/printk.h>
 
 #include "survey.h"
 #include "discovery.h"
 #include "ble_console.h"
+#include "active.h"
+#include "board_power.h"
 
 static const struct device *const radio = DEVICE_DT_GET(DT_ALIAS(lora0));
 static const struct device *const gps = DEVICE_DT_GET(DT_ALIAS(survey_gnss));
@@ -31,6 +34,7 @@ static struct lora_modem_config listen_config = {
 	.datarate = SF_8,
 	.coding_rate = CR_4_5,
 	.preamble_len = 32,
+	.tx_power = -9,
 	.tx = false,
 	.public_network = false,
 	.packet_crc_disable = false,
@@ -40,6 +44,9 @@ K_MSGQ_DEFINE(console_packets, sizeof(struct observation), 32, 8);
 
 struct advert_frame {
 	uint32_t packet;
+	int64_t received_ms;
+	int16_t rssi;
+	int8_t snr;
 	uint16_t length;
 	uint8_t bytes[MESHCORE_ADVERT_MAX_BYTES];
 };
@@ -52,18 +59,33 @@ static struct discovery nodes;
 static atomic_t console_drops;
 static atomic_t advert_drops;
 static atomic_t status_page;
+static atomic_t sleep_requested;
 static uint32_t rejected_adverts;
+
+enum exchange_kind { EXCHANGE_IDLE, EXCHANGE_DISCOVER, EXCHANGE_PING };
+
+static struct {
+	enum exchange_kind kind;
+	uint32_t tag;
+	uint32_t replies;
+	int64_t tx_ms;
+	int64_t until_ms;
+	int64_t next_tx_ms;
+	struct active_probe probe;
+} exchange;
 
 static void page_button(struct input_event *event, void *user_data)
 {
 	ARG_UNUSED(user_data);
 
-	if (event->type == INPUT_EV_KEY && event->code == INPUT_KEY_0 && event->value == 1) {
+	if (event->type == INPUT_EV_KEY && event->code == INPUT_KEY_A && event->value == 1) {
 		atomic_xor(&status_page, 1);
+	} else if (event->type == INPUT_EV_KEY && event->code == INPUT_KEY_ENTER && event->value == 0) {
+		atomic_set(&sleep_requested, 1);
 	}
 }
 
-INPUT_CALLBACK_DEFINE(DEVICE_DT_GET(DT_ALIAS(survey_buttons)), page_button, NULL);
+INPUT_CALLBACK_DEFINE(DEVICE_DT_GET(DT_ALIAS(survey_button_events)), page_button, NULL);
 
 static void receive_fix(const struct device *dev, const struct gnss_data *data)
 {
@@ -114,8 +136,11 @@ static void receive_frame(const struct device *dev, uint8_t *data,
 		atomic_inc(&console_drops);
 	}
 
-	if (meshcore_advert_candidate(data, size)) {
-		struct advert_frame frame = {.packet = packet.number, .length = size};
+	if (meshcore_advert_candidate(data, size) || active_reply_candidate(data, size)) {
+		struct advert_frame frame = {
+			.packet = packet.number, .received_ms = received_ms,
+			.rssi = rssi, .snr = snr, .length = size,
+		};
 
 		memcpy(frame.bytes, data, size);
 		if (k_msgq_put(&advert_frames, &frame, K_NO_WAIT) != 0) {
@@ -150,6 +175,53 @@ static __printf_like(2, 3) void output_printf(struct console_outputs outputs, co
 	output_line(outputs, line);
 }
 
+static void finish_exchange(void)
+{
+	active_clear_probe(&exchange.probe);
+	exchange.kind = EXCHANGE_IDLE;
+}
+
+static void process_active_reply(struct console_outputs outputs, const struct advert_frame *frame)
+{
+	if (exchange.kind == EXCHANGE_IDLE || frame->received_ms < exchange.tx_ms ||
+	    frame->received_ms > exchange.until_ms) {
+		return;
+	}
+	if (exchange.kind == EXCHANGE_DISCOVER) {
+		struct meshcore_advert node;
+		int remote_snr;
+
+		if (!active_decode_discovery(frame->bytes, frame->length, exchange.tag, &node,
+					     &remote_snr)) {
+			return;
+		}
+		const bool added = discovery_record(&nodes, &node);
+		char key[MESHCORE_KEY_BYTES * 2 + 1];
+
+		bin2hex(node.key, sizeof(node.key), key, sizeof(key));
+		exchange.replies++;
+		output_printf(outputs,
+			      "discover_reply packet=%u node=%s role=%u new=%d path=zero-hop "
+			      "local_rssi_dbm=%d local_snr_db=%d remote_snr_qdb=%d\n",
+			      frame->packet, key, node.role, added, frame->rssi, frame->snr, remote_snr);
+	} else {
+		struct active_reply reply;
+
+		if (!active_decode_ping(&exchange.probe, frame->bytes, frame->length, &reply)) {
+			return;
+		}
+		char key[MESHCORE_KEY_BYTES * 2 + 1];
+
+		bin2hex(exchange.probe.target, sizeof(exchange.probe.target), key, sizeof(key));
+		output_printf(outputs,
+			      "ping_reply packet=%u node=%s rtt_ms=%lld peer_clock=%u peer_status=%u "
+			      "path=zero-hop local_rssi_dbm=%d local_snr_db=%d\n",
+			      frame->packet, key, (long long)(frame->received_ms - exchange.tx_ms),
+			      reply.clock, reply.status, frame->rssi, frame->snr);
+		finish_exchange();
+	}
+}
+
 static void process_adverts(struct console_outputs outputs)
 {
 	struct advert_frame frame;
@@ -157,6 +229,10 @@ static void process_adverts(struct console_outputs outputs)
 	for (int i = 0; i < 2 && k_msgq_get(&advert_frames, &frame, K_NO_WAIT) == 0; ++i) {
 		struct meshcore_advert advert;
 
+		if (active_reply_candidate(frame.bytes, frame.length)) {
+			process_active_reply(outputs, &frame);
+			continue;
+		}
 		if (!meshcore_decode_advert(frame.bytes, frame.length, &advert)) {
 			rejected_adverts++;
 			continue;
@@ -174,6 +250,104 @@ static void process_adverts(struct console_outputs outputs)
 				      frame.packet, key, nodes.recent[0].name, nodes.recent[0].role,
 				      path, advert.hops, added);
 		}
+	}
+}
+
+static void send_request(struct console_outputs outputs, const uint8_t *target, int *rx_result)
+{
+	const int64_t now = k_uptime_get();
+	k_spinlock_key_t lock = k_spin_lock(&status_lock);
+	const struct observation last = survey.latest_packet;
+
+	k_spin_unlock(&status_lock, lock);
+	if (*rx_result != 0 || exchange.kind != EXCHANGE_IDLE ||
+	    now < exchange.next_tx_ms || (last.number != 0 && now - last.received_ms < 750)) {
+		output_line(outputs, "request blocked=radio-busy-or-cooldown\n");
+		return;
+	}
+	uint8_t frame[ACTIVE_PING_BYTES];
+	size_t size;
+	uint32_t tag;
+
+	if (sys_csrand_get(&tag, sizeof(tag)) != 0) {
+		output_line(outputs, "request error=random\n");
+		return;
+	}
+	if (target != NULL) {
+		if (active_ping_request(&exchange.probe, frame, target, tag) != 0) {
+			output_line(outputs, "request error=ping-encode\n");
+			return;
+		}
+		size = ACTIVE_PING_BYTES;
+	} else {
+		active_discover_request(frame, tag);
+		size = ACTIVE_DISCOVER_BYTES;
+	}
+	const uint32_t airtime = lora_airtime(radio, size);
+
+	if (airtime == 0 || airtime > 1000) {
+		finish_exchange();
+		output_line(outputs, "request error=airtime\n");
+		return;
+	}
+	int tx_result = lora_recv_async(radio, NULL, NULL);
+
+	if (tx_result == 0) {
+		tx_result = board_radio_tx_path(true);
+	}
+	if (tx_result == 0) {
+		tx_result = lora_send(radio, frame, size);
+	}
+	exchange.tx_ms = k_uptime_get();
+	exchange.next_tx_ms = exchange.tx_ms + 60000;
+	*rx_result = board_radio_tx_path(false);
+	if (*rx_result == 0) {
+		*rx_result = lora_recv_async(radio, receive_frame, NULL);
+	}
+	if (tx_result == 0 && *rx_result == 0) {
+		exchange.kind = target != NULL ? EXCHANGE_PING : EXCHANGE_DISCOVER;
+		exchange.tag = tag;
+		exchange.replies = 0;
+		exchange.until_ms = exchange.tx_ms + (target != NULL ? 10000 : 25000);
+	} else {
+		finish_exchange();
+	}
+	output_printf(outputs, "%s_tx tag=%u airtime_ms=%u tx=%d rx=%d\n",
+		      target != NULL ? "ping" : "discover", tag, airtime, tx_result, *rx_result);
+}
+
+static void process_command(struct console_outputs outputs, const char *text, int *rx_result)
+{
+	if (strcmp(text, "discover") == 0) {
+		send_request(outputs, NULL, rx_result);
+	} else if (strcmp(text, "nodes") == 0) {
+		output_printf(outputs, "nodes count=%u\n", (unsigned int)nodes.count);
+		for (size_t i = 0; i < nodes.count; ++i) {
+			const struct meshcore_advert *node = &nodes.recent[i];
+			char key[MESHCORE_KEY_BYTES * 2 + 1];
+
+			bin2hex(node->key, sizeof(node->key), key, sizeof(key));
+			output_printf(outputs, "node=%s name=\"%s\" role=%u signed_advert=%d\n",
+				      key, node->name, node->role, node->signed_advert);
+		}
+	} else if (strncmp(text, "ping ", 5) == 0) {
+		uint8_t target[MESHCORE_KEY_BYTES];
+
+		if (strlen(text + 5) == sizeof(target) * 2 &&
+		    hex2bin(text + 5, sizeof(target) * 2, target, sizeof(target)) == sizeof(target)) {
+			for (size_t i = 0; i < nodes.count; ++i) {
+				if (nodes.recent[i].role == ACTIVE_ROLE_REPEATER &&
+				    memcmp(nodes.recent[i].key, target, sizeof(target)) == 0) {
+					send_request(outputs, target, rx_result);
+					return;
+				}
+			}
+		}
+		output_line(outputs, "ping error=use-full-key-of-known-role-2-node\n");
+	} else if (strcmp(text, "sleep") == 0) {
+		atomic_set(&sleep_requested, 1);
+	} else {
+		output_line(outputs, "commands: discover, nodes, ping <64-hex-key>, sleep\n");
 	}
 }
 
@@ -326,6 +500,33 @@ static int show_pairing(int passkey)
 	return render_lines(lines, ARRAY_SIZE(lines));
 }
 
+static void put_to_sleep(struct console_outputs outputs, bool screen_ready)
+{
+	output_line(outputs, "sleep entering=system-off wake=USER\n");
+	if (screen_ready) {
+		const char *const lines[] = {"Sleeping", "Press USER", "to wake"};
+
+		render_lines(lines, ARRAY_SIZE(lines));
+	}
+	k_sleep(K_MSEC(400));
+	const int result = board_arm_wake();
+
+	if (result != 0) {
+		output_printf(outputs, "sleep error=%d\n", result);
+		return;
+	}
+	finish_exchange();
+	if (device_is_ready(radio)) {
+		lora_recv_async(radio, NULL, NULL);
+		board_radio_tx_path(false);
+	}
+	if (screen_ready) {
+		gpio_pin_set_dt(&backlight, 0);
+		display_blanking_on(screen);
+	}
+	board_power_off();
+}
+
 int main(void)
 {
 	int config_result = -ENODEV;
@@ -333,12 +534,14 @@ int main(void)
 	const bool radio_ready = device_is_ready(radio);
 
 	if (radio_ready) {
-		config_result = lora_config(radio, &listen_config);
+		config_result = board_radio_path_init();
+		if (config_result == 0) {
+			config_result = lora_config(radio, &listen_config);
+		}
 		if (config_result == 0) {
 			rx_result = lora_recv_async(radio, receive_frame, NULL);
 		}
 	}
-	const int radio_result = config_result == 0 ? rx_result : config_result;
 	const int screen_init = init_screen();
 	int screen_result = screen_init;
 	const int ble_result = ble_console_init();
@@ -347,6 +550,7 @@ int main(void)
 	int last_screen_passkey = -1;
 	int64_t next_status_ms = 0;
 	int64_t next_screen_ms = 0;
+	int64_t next_rx_retry_ms = 0;
 
 	while (true) {
 		const int64_t now_ms = k_uptime_get();
@@ -363,6 +567,15 @@ int main(void)
 		const bool pairing_changed = passkey != last_screen_passkey;
 		const bool refresh = pairing_changed ||
 			(now_ms >= next_screen_ms && (passkey < 0 || screen_result != 0));
+		const int radio_result = config_result == 0 ? rx_result : config_result;
+
+		if (config_result == 0 && rx_result != 0 && now_ms >= next_rx_retry_ms) {
+			next_rx_retry_ms = now_ms + 1000;
+			rx_result = board_radio_tx_path(false);
+			if (rx_result == 0) {
+				rx_result = lora_recv_async(radio, receive_frame, NULL);
+			}
+		}
 
 		if (outputs.usb) {
 			ble_console_print_pairing_events();
@@ -407,26 +620,45 @@ int main(void)
 			if (console_open && (new_listener || now_ms >= next_status_ms)) {
 				next_status_ms = now_ms + 5000;
 				output_printf(outputs,
-					      "Mesh-Finder stage=4 mode=rx-only t_ms=%lld ready=%d config=%d rx=%d"
+					      "Mesh-Finder stage=5 mode=on-demand t_ms=%lld ready=%d config=%d rx=%d"
 					      " frames=%u tagged=%u gnss=%s gnss_updates=%u sats=%u"
 					      " screen=%d console_drops=%ld nodes=%u advert_drops=%ld rejected_adverts=%u"
-					      " ble=%d ble_drops=%ld\n",
+					      " ble=%d ble_drops=%ld command_drops=%ld\n",
 					      (long long)now_ms, radio_ready, config_result, rx_result,
 					      status.latest_packet.number, status.tagged_packets, gnss,
 					      status.gnss_updates, status.latest_fix.satellites,
 					      screen_result, (long)atomic_get(&console_drops),
 					      (unsigned int)nodes.count, (long)atomic_get(&advert_drops),
-					      rejected_adverts, ble_result, ble_console_drops());
+					      rejected_adverts, ble_result, ble_console_drops(),
+					      ble_console_command_drops());
 			}
 		}
 
 		process_adverts(outputs);
+		if (exchange.kind != EXCHANGE_IDLE && k_uptime_get() >= exchange.until_ms) {
+			if (exchange.kind == EXCHANGE_DISCOVER) {
+				output_printf(outputs, "discover_done replies=%u\n", exchange.replies);
+			} else {
+				output_line(outputs, "ping timeout=no-matching-direct-reply\n");
+			}
+			finish_exchange();
+		}
 		struct observation packet;
 
 		for (int i = 0; i < 8 && k_msgq_get(&console_packets, &packet, K_NO_WAIT) == 0; ++i) {
 			if (console_open) {
 				print_packet(outputs, &packet);
 			}
+		}
+		struct console_command command;
+
+		if (!atomic_get(&sleep_requested) && ble_console_read_command(&command) &&
+		    command.session == outputs.ble_session && command.session == ble_console_session()) {
+			process_command(outputs, command.text, &rx_result);
+		}
+		if (atomic_set(&sleep_requested, 0)) {
+			put_to_sleep(outputs, screen_init == 0);
+			next_screen_ms = 0;
 		}
 		previous = outputs;
 		ble_console_wait_for_pairing_change();

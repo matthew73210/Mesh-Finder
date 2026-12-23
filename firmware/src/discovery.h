@@ -23,6 +23,7 @@ struct meshcore_advert {
 	enum advert_path path;
 	uint8_t hops;
 	uint8_t role;
+	bool signed_advert;
 	char name[32];
 };
 

@@ -29,14 +29,31 @@
 		survey-gnss = &gnss;
 		survey-backlight = &panel_backlight;
 		survey-buttons = &buttons;
+		survey-button-events = &button_events;
+		sw0 = &user_button;
+	};
+	zephyr,user {
+		fem-ctx-gpios = <&gpio1 9 GPIO_ACTIVE_HIGH>;
+		fem-supply-gpios = <&gpio0 30 GPIO_ACTIVE_HIGH>;
+		gnss-supply-gpios = <&gpio0 6 GPIO_ACTIVE_LOW>;
+		gnss-reset-gpios = <&gpio1 14 GPIO_ACTIVE_LOW>;
+		panel-supply-gpios = <&gpio0 26 GPIO_ACTIVE_HIGH>;
 	};
 	buttons: buttons {
 		compatible = "gpio-keys";
 
-		user-button {
+		user_button: user-button {
 			gpios = <&gpio1 10 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
 			zephyr,code = <INPUT_KEY_0>;
 		};
+	};
+	button_events: button-events {
+		compatible = "zephyr,input-longpress";
+		input = <&buttons>;
+		input-codes = <INPUT_KEY_0>;
+		short-codes = <INPUT_KEY_A>;
+		long-codes = <INPUT_KEY_ENTER>;
+		long-delay-ms = <2000>;
 	};
 
 	leds {
@@ -148,12 +165,6 @@
 		output-high;
 	};
 
-	/* CTX low selects the KCT8103L receive LNA path. DIO2 switches RF. */
-	fem_receive_path {
-		gpio-hog;
-		gpios = <9 GPIO_ACTIVE_HIGH>;
-		output-low;
-	};
 };
 
 &gpiote {

@@ -90,6 +90,7 @@ bool meshcore_decode_advert(const uint8_t *frame, size_t length, struct meshcore
 	}
 
 	memcpy(parsed.key, payload, sizeof(parsed.key));
+	parsed.signed_advert = true;
 	const uint8_t *ts = payload + MESHCORE_KEY_BYTES;
 
 	parsed.timestamp = (uint32_t)ts[0] | (uint32_t)ts[1] << 8 |
@@ -121,7 +122,10 @@ bool discovery_record(struct discovery *nodes, const struct meshcore_advert *adv
 		} else {
 			position--;
 		}
-	} else if (advert->timestamp < nodes->recent[position].timestamp) {
+	} else if (!advert->signed_advert && nodes->recent[position].signed_advert) {
+		entry = nodes->recent[position];
+	} else if (advert->signed_advert == nodes->recent[position].signed_advert &&
+		   advert->timestamp < nodes->recent[position].timestamp) {
 		/* An older repeat can update route evidence, while keeping newer metadata. */
 		entry = nodes->recent[position];
 		entry.path = advert->path;

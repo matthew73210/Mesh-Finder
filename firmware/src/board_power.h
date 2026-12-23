@@ -1,0 +1,11 @@
+#ifndef MESH_FINDER_BOARD_POWER_H
+#define MESH_FINDER_BOARD_POWER_H
+
+#include <stdbool.h>
+
+int board_radio_path_init(void);
+int board_radio_tx_path(bool transmit);
+int board_arm_wake(void);
+void board_power_off(void);
+
+#endif

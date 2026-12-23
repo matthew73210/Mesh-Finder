@@ -11,13 +11,14 @@
    - [x] iPhone BLE advertising, connection, and UART streaming (5,659 bytes).
    - [x] Battery-powered operation and LoRa reception with zero console drops.
    - [x] **Stage 4T — passive discovery on the T096.** Five adverts produced two unique nodes. Node names, deduplication, and the status and Nodes screens passed.
-5. [ ] Active discovery and pinging.
+5. [x] Active discovery, targeted repeater ping, and USER sleep/wake software. [Stage 5 build record](../docs/stage-5-active.md)
+   - [ ] **Stage 5T — iPhone commands, on-air interoperability, and sleep/wake.**
 6. [ ] Persistent measurement storage.
 7. [ ] Mathematical localisation algorithm.
 8. [ ] On-device user interface, including packet detail and satellite information screens.
 9. [ ] Hardware validation and field testing.
 
-Stage 4T passed. Stage 5 awaits approval. [Stage 4T results](../docs/stage-4-discovery.md#stage-4t-results)
+Stage 5 software is complete. Stage 5T hardware testing is pending. [Test instructions](../docs/stage-5-active.md#test-on-the-iphone)
 
 ## Deferred GNSS regression
 

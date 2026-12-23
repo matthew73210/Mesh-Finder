@@ -6,11 +6,11 @@ Planned capabilities include passive packet reception, active discovery and targ
 
 ## Development status
 
-Mesh-Finder's receive-only Zephyr/NCS firmware builds a drag-and-drop UF2 for the Heltec T096. Stage 4T passed passive MeshCore discovery, node deduplication, the status and Nodes screens, and iPhone UART streaming. The GNSS regression remains open for later investigation. [Hardware results](docs/stage-4-discovery.md#stage-4t-results) · [Project state](agent/PROJECT_STATE.md)
+Mesh-Finder's Zephyr/NCS firmware builds a drag-and-drop UF2 for the Heltec T096. Stage 5 adds on-demand MeshCore discovery, targeted repeater ping from iPhone Bluetooth UART, and sleep with USER-button wake. Stage 5T hardware testing is pending. [Stage 5 test instructions](docs/stage-5-active.md#test-on-the-iphone) · [Project state](agent/PROJECT_STATE.md)
 
 ## Build
 
-Use the pinned NCS workspace to reproduce the standalone UF2. [Stage 4 build record](docs/stage-4-discovery.md#build-and-verification)
+Use the pinned NCS workspace to reproduce the standalone UF2. [Stage 5 build record](docs/stage-5-active.md#build-and-verification)
 
 ## Attribution and licence
 

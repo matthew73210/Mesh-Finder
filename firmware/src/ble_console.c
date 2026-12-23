@@ -14,7 +14,8 @@ struct console_line {
 	char text[CONSOLE_LINE_SIZE];
 };
 
-K_MSGQ_DEFINE(ble_lines, sizeof(struct console_line), 16, 4);
+K_MSGQ_DEFINE(ble_lines, sizeof(struct console_line), 32, 4);
+K_MSGQ_DEFINE(ble_commands, sizeof(struct console_command), 4, 4);
 K_SEM_DEFINE(pairing_changed, 0, 1);
 
 static struct k_spinlock link_lock;
@@ -24,6 +25,7 @@ static bool subscribed;
 static bool authenticated;
 static atomic_t pairing_code = ATOMIC_INIT(-1);
 static atomic_t dropped_lines;
+static atomic_t dropped_commands;
 
 #ifdef CONFIG_MESH_FINDER_PAIRING_DEBUG
 struct pairing_event {
@@ -219,8 +221,47 @@ static void notify_changed(enum bt_nus_send_status status)
 	trace_pairing("BLE uart_notifications enabled=%d\n", enabled, 0);
 }
 
+static void receive_command(struct bt_conn *conn, const uint8_t *data, uint16_t length)
+{
+	static struct console_command command;
+	static size_t used;
+	static bool discard;
+	const uint32_t session = ble_console_session();
+
+	if (session == 0 || bt_conn_get_security(conn) < BT_SECURITY_L3) {
+		return;
+	}
+	if (command.session != session) {
+		command.session = session;
+		used = 0;
+		discard = false;
+	}
+	for (size_t i = 0; i < length; ++i) {
+		const uint8_t byte = data[i];
+
+		if (byte == '\r' || byte == '\n') {
+			if (used != 0 && !discard) {
+				command.text[used] = '\0';
+				if (k_msgq_put(&ble_commands, &command, K_NO_WAIT) != 0) {
+					atomic_inc(&dropped_commands);
+				}
+			}
+			discard = false;
+			used = 0;
+		} else if (!discard) {
+			if (byte < ' ' || byte > '~' || used == sizeof(command.text) - 1) {
+				discard = true;
+				atomic_inc(&dropped_commands);
+			} else {
+				command.text[used++] = (char)byte;
+			}
+		}
+	}
+}
+
 static struct bt_nus_cb nus_callbacks = {
 	.send_enabled = notify_changed,
+	.received = receive_command,
 };
 
 static void send_lines(void *unused1, void *unused2, void *unused3)
@@ -322,4 +363,14 @@ void ble_console_write(uint32_t session, const char *line)
 long ble_console_drops(void)
 {
 	return (long)atomic_get(&dropped_lines);
+}
+
+long ble_console_command_drops(void)
+{
+	return (long)atomic_get(&dropped_commands);
+}
+
+bool ble_console_read_command(struct console_command *command)
+{
+	return k_msgq_get(&ble_commands, command, K_NO_WAIT) == 0;
 }

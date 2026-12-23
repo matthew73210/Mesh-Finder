@@ -20,6 +20,10 @@ Capture a known node's first advert and a repeat. Verify that the name appears o
 
 The Stage 4T run reported zero satellites and no fix after 10 minutes outdoors under clear skies despite continuous GNSS updates. The amended run could not validate position tagging. The GNSS comparison and diagnostics are deferred to a later stage. [GNSS follow-up](TODO.md#deferred-gnss-regression)
 
+## Stage 5T · Active discovery, targeted ping, and sleep
+
+On battery power, use iPhone Bluetooth UART to run `discover`, `nodes`, and `ping <key>` against a known compatible repeater. Compare local and remote SNR in the discovery result, check the targeted reply and cooldown, and verify passive reception resumes after transmitting. Confirm the T096 enters System OFF from the UART command and a long USER press, wakes with USER, and accepts an iPhone reconnect. Hardware testing is pending. [Stage 5T instructions](../docs/stage-5-active.md#test-on-the-iphone)
+
 ## Prototype evidence and later tests
 
 Stages 0 and 1 validated documentation, repository metadata, and source evidence. Stage 2 completed the reference and standalone builds, static receive-only checks, and host mock checks. See the [Stage 2 build record](../docs/stage-2-build.md). For future runs, record the commit, test conditions, results, and failures. For hardware runs, also record the board revision, firmware versions, regional configuration, and radio gain settings.

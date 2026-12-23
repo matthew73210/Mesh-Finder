@@ -68,3 +68,7 @@ A LoRa callback stores each packet's metrics and receive timestamp as one observ
 ## Zephyr Stage 4 discovery
 
 A separate bounded queue takes candidate adverts from the LoRa callback. The main thread validates the public adverts with pinned Monocypher and updates a RAM table keyed by full public key. Screen entries show recently heard advertisers and observed route evidence. Packet metrics stay with each RF observation. [Discovery and screen notes](../docs/stage-4-discovery.md)
+
+## Zephyr Stage 5 requests and sleep
+
+Authenticated Bluetooth UART commands start bounded transactions from the main loop, which manages radio mode and the node table. The LoRa callback queues candidate replies and packet metrics. Discovery records unsigned full-key claims, and targeted clock requests use an ephemeral MeshCore identity with Monocypher and the SDK's PSA crypto provider. The app controls the T096 CTX GPIO around native SX1262 sends and resumes passive reception immediately afterward. Sleep disables the external rails and uses the Nordic System OFF state with GPIO wake. [Stage 5 protocol and radio behavior](../docs/stage-5-active.md#protocol-and-radio-behavior)
