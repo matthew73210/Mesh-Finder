@@ -2,7 +2,7 @@
 
 ## Connect in the field
 
-1. Flash `Mesh-Finder-T096-zephyr-stage4-ble.uf2` via the T096 bootloader drive. After flashing, unplug USB and power the T096 from its battery.
+1. Flash `build/stage-4/Mesh-Finder-T096-zephyr-stage4-pairing.uf2` via the T096 bootloader drive. After flashing, unplug USB and power the T096 from its battery.
 2. On the iPhone, open **Bluefruit Connect**, allow Bluetooth access, and tap **Connect** next to **Mesh-Finder T096**. Choose **UART** and use ASCII view. Any iOS serial app that supports the Nordic UART Service can use the same stream. [Bluefruit Connect on the App Store](https://apps.apple.com/us/app/bluefruit-connect/id830125974) · [Adafruit UART guide](https://learn.adafruit.com/bluefruit-le-connect/uart-terminal)
 3. If prompted to pair, enter the six-digit code from the T096's **Bluetooth PIN** screen. After pairing, **BT** appears in the header when an authenticated listener is subscribed. Status lines arrive every five seconds, and packet and advert lines arrive as the radio hears traffic.
 4. Keep the terminal open during the test. In Bluefruit Connect, tap **Copy** before leaving the UART view and paste the text into the local field log. The stream is live. Samples taken while disconnected are unavailable through the Bluetooth terminal. The T096 keeps listening and updating its Nodes screen.
@@ -18,7 +18,7 @@ The original firmware registered both `passkey_display` and `cancel` before star
 
 The updated firmware wakes the display loop as soon as the callback publishes a PIN. The pairing page takes priority over both normal pages. Pairing completion, failure, cancellation, or disconnect clears the page. Display writes are retried after transient rendering errors. The diagnostic build uses `pairing-debug.conf` to print the temporary PIN and pairing events on USB only.
 
-1. Flash `Mesh-Finder-T096-zephyr-stage4-pairing-debug.uf2` and leave USB connected for this attempt. Open the serial console at **115200 baud** before connecting from Bluefruit.
+1. Build the diagnostic UF2 using the instructions below, flash it, and leave USB connected for the attempt. Open the serial console at **115200 baud** before connecting from Bluefruit.
 2. Connect to **Mesh-Finder T096** and open **UART**. Note whether the T096 shows the dedicated **Bluetooth PIN** page and whether it matches the six-digit `BLE passkey_display pin=` line. The USB line can supply the code if the screen stays blank.
 3. Enter the code, then check USB for `BLE security_changed level=4 error=0`, `BLE pairing_complete`, and `BLE uart_notifications enabled=1`. In Bluefruit, wait for a `Mesh-Finder stage=4` status line and note any `packet=` or `advert packet=` lines.
 4. Paste the USB `BLE` lines and your phone and screen observations into the local field log. Replace the six digits on the `pin=` line with `[redacted]`. If pairing fails, keep the full sequence through the error or timeout.
