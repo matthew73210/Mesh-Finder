@@ -3,9 +3,9 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "command.h"
 
 #define CONSOLE_LINE_SIZE 320
-#define CONSOLE_COMMAND_SIZE 72
 
 struct console_command {
 	uint32_t session;

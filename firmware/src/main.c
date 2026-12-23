@@ -58,9 +58,23 @@ static struct survey_state survey;
 static struct discovery nodes;
 static atomic_t console_drops;
 static atomic_t advert_drops;
-static atomic_t status_page;
-static atomic_t sleep_requested;
+static bool sleep_requested;
 static uint32_t rejected_adverts;
+
+enum screen_page { PAGE_NODES, PAGE_STATUS, PAGE_ACTIONS, PAGE_TARGETS };
+enum screen_action { ACTION_DISCOVER, ACTION_PING, ACTION_SLEEP, ACTION_BACK, ACTION_COUNT };
+enum button_action { BUTTON_NEXT, BUTTON_SELECT };
+
+K_MSGQ_DEFINE(button_actions, sizeof(enum button_action), 8, 4);
+
+static struct {
+	enum screen_page page;
+	enum screen_action action;
+	size_t target_count;
+	size_t target_index;
+	uint8_t target_keys[DISCOVERY_CAPACITY][MESHCORE_KEY_BYTES];
+	char feedback[17];
+} ui;
 
 enum exchange_kind { EXCHANGE_IDLE, EXCHANGE_DISCOVER, EXCHANGE_PING };
 
@@ -78,11 +92,13 @@ static void page_button(struct input_event *event, void *user_data)
 {
 	ARG_UNUSED(user_data);
 
-	if (event->type == INPUT_EV_KEY && event->code == INPUT_KEY_A && event->value == 1) {
-		atomic_xor(&status_page, 1);
-	} else if (event->type == INPUT_EV_KEY && event->code == INPUT_KEY_ENTER && event->value == 0) {
-		atomic_set(&sleep_requested, 1);
+	if (event->type != INPUT_EV_KEY || event->value != 0 ||
+	    (event->code != INPUT_KEY_A && event->code != INPUT_KEY_ENTER)) {
+		return;
 	}
+	const enum button_action action = event->code == INPUT_KEY_ENTER ? BUTTON_SELECT : BUTTON_NEXT;
+
+	k_msgq_put(&button_actions, &action, K_NO_WAIT);
 }
 
 INPUT_CALLBACK_DEFINE(DEVICE_DT_GET(DT_ALIAS(survey_button_events)), page_button, NULL);
@@ -181,6 +197,11 @@ static void finish_exchange(void)
 	exchange.kind = EXCHANGE_IDLE;
 }
 
+static void set_feedback(const char *text)
+{
+	snprintk(ui.feedback, sizeof(ui.feedback), "%s", text);
+}
+
 static void process_active_reply(struct console_outputs outputs, const struct advert_frame *frame)
 {
 	if (exchange.kind == EXCHANGE_IDLE || frame->received_ms < exchange.tx_ms ||
@@ -218,6 +239,7 @@ static void process_active_reply(struct console_outputs outputs, const struct ad
 			      "path=zero-hop local_rssi_dbm=%d local_snr_db=%d\n",
 			      frame->packet, key, (long long)(frame->received_ms - exchange.tx_ms),
 			      reply.clock, reply.status, frame->rssi, frame->snr);
+		set_feedback("Ping reply");
 		finish_exchange();
 	}
 }
@@ -262,7 +284,19 @@ static void send_request(struct console_outputs outputs, const uint8_t *target, 
 	k_spin_unlock(&status_lock, lock);
 	if (*rx_result != 0 || exchange.kind != EXCHANGE_IDLE ||
 	    now < exchange.next_tx_ms || (last.number != 0 && now - last.received_ms < 750)) {
-		output_line(outputs, "request blocked=radio-busy-or-cooldown\n");
+		if (*rx_result != 0) {
+			output_printf(outputs, "request blocked=radio-unavailable rx=%d\n", *rx_result);
+			set_feedback("Radio error");
+		} else if (now < exchange.next_tx_ms) {
+			const long long remaining = exchange.next_tx_ms - now;
+
+			output_printf(outputs, "request blocked=cooldown remaining_ms=%lld\n", remaining);
+			snprintk(ui.feedback, sizeof(ui.feedback), "Wait %u s",
+				 DIV_ROUND_UP((uint32_t)remaining, 1000U));
+		} else {
+			output_line(outputs, "request blocked=radio-busy\n");
+			set_feedback("Radio busy");
+		}
 		return;
 	}
 	uint8_t frame[ACTIVE_PING_BYTES];
@@ -271,11 +305,13 @@ static void send_request(struct console_outputs outputs, const uint8_t *target, 
 
 	if (sys_csrand_get(&tag, sizeof(tag)) != 0) {
 		output_line(outputs, "request error=random\n");
+		set_feedback("Random error");
 		return;
 	}
 	if (target != NULL) {
 		if (active_ping_request(&exchange.probe, frame, target, tag) != 0) {
 			output_line(outputs, "request error=ping-encode\n");
+			set_feedback("Ping error");
 			return;
 		}
 		size = ACTIVE_PING_BYTES;
@@ -288,6 +324,7 @@ static void send_request(struct console_outputs outputs, const uint8_t *target, 
 	if (airtime == 0 || airtime > 1000) {
 		finish_exchange();
 		output_line(outputs, "request error=airtime\n");
+		set_feedback("Airtime error");
 		return;
 	}
 	int tx_result = lora_recv_async(radio, NULL, NULL);
@@ -309,16 +346,53 @@ static void send_request(struct console_outputs outputs, const uint8_t *target, 
 		exchange.tag = tag;
 		exchange.replies = 0;
 		exchange.until_ms = exchange.tx_ms + (target != NULL ? 10000 : 25000);
+		set_feedback(target != NULL ? "Ping sent" : "Listening...");
 	} else {
 		finish_exchange();
+		set_feedback("Radio error");
 	}
 	output_printf(outputs, "%s_tx tag=%u airtime_ms=%u tx=%d rx=%d\n",
 		      target != NULL ? "ping" : "discover", tag, airtime, tx_result, *rx_result);
 }
 
-static void process_command(struct console_outputs outputs, const char *text, int *rx_result)
+static void start_ping(struct console_outputs outputs, const struct meshcore_advert *node,
+		       const char *source, int *rx_result)
 {
-	if (strcmp(text, "discover") == 0) {
+	if (node->role != ACTIVE_ROLE_REPEATER) {
+		output_printf(outputs, "ping error=incompatible-role role=%u\n", node->role);
+		set_feedback("Not a repeater");
+		return;
+	}
+	char key[MESHCORE_KEY_BYTES * 2 + 1];
+
+	bin2hex(node->key, sizeof(node->key), key, sizeof(key));
+	output_printf(outputs, "ping_target node=%s via=%s\n", key, source);
+	send_request(outputs, node->key, rx_result);
+}
+
+static void process_command(struct console_outputs outputs, char *text, int *rx_result)
+{
+	const char *argument = command_split(&text);
+
+	if (*text == '\0') {
+		return;
+	}
+	if (strcmp(text, "ping") == 0) {
+		const struct meshcore_advert *target;
+		const int result = command_find_target(&nodes, argument, &target);
+
+		if (result == 0) {
+			start_ping(outputs, target, "ble", rx_result);
+		} else {
+			const char *reason = result == -EINVAL ? "malformed-key" :
+				result == -EEXIST ? "ambiguous-target" : "unknown-node";
+
+			output_printf(outputs, "ping error=%s arg_bytes=%u\n",
+				      reason, (unsigned int)strlen(argument));
+		}
+	} else if (*argument != '\0') {
+		output_line(outputs, "command error=unexpected-argument\n");
+	} else if (strcmp(text, "discover") == 0) {
 		send_request(outputs, NULL, rx_result);
 	} else if (strcmp(text, "nodes") == 0) {
 		output_printf(outputs, "nodes count=%u\n", (unsigned int)nodes.count);
@@ -330,24 +404,92 @@ static void process_command(struct console_outputs outputs, const char *text, in
 			output_printf(outputs, "node=%s name=\"%s\" role=%u signed_advert=%d\n",
 				      key, node->name, node->role, node->signed_advert);
 		}
-	} else if (strncmp(text, "ping ", 5) == 0) {
-		uint8_t target[MESHCORE_KEY_BYTES];
+	} else if (strcmp(text, "sleep") == 0) {
+		sleep_requested = true;
+	} else {
+		output_line(outputs, "commands: discover, nodes, ping <full key, short key or name>, sleep\n");
+	}
+}
 
-		if (strlen(text + 5) == sizeof(target) * 2 &&
-		    hex2bin(text + 5, sizeof(target) * 2, target, sizeof(target)) == sizeof(target)) {
-			for (size_t i = 0; i < nodes.count; ++i) {
-				if (nodes.recent[i].role == ACTIVE_ROLE_REPEATER &&
-				    memcmp(nodes.recent[i].key, target, sizeof(target)) == 0) {
-					send_request(outputs, target, rx_result);
-					return;
-				}
+static const struct meshcore_advert *selected_repeater(void)
+{
+	if (ui.target_index < ui.target_count) {
+		for (size_t i = 0; i < nodes.count; ++i) {
+			const struct meshcore_advert *node = &nodes.recent[i];
+
+			if (node->role == ACTIVE_ROLE_REPEATER &&
+			    memcmp(node->key, ui.target_keys[ui.target_index], sizeof(node->key)) == 0) {
+				return node;
 			}
 		}
-		output_line(outputs, "ping error=use-full-key-of-known-role-2-node\n");
-	} else if (strcmp(text, "sleep") == 0) {
-		atomic_set(&sleep_requested, 1);
+	}
+	return NULL;
+}
+
+static void open_targets(void)
+{
+	ui.target_count = 0;
+	ui.target_index = 0;
+	for (size_t i = 0; i < nodes.count; ++i) {
+		const struct meshcore_advert *node = &nodes.recent[i];
+
+		if (node->role == ACTIVE_ROLE_REPEATER) {
+			memcpy(ui.target_keys[ui.target_count++], node->key, sizeof(node->key));
+		}
+	}
+	ui.page = PAGE_TARGETS;
+}
+
+static void process_button(enum button_action button, struct console_outputs outputs, int *rx_result)
+{
+	if (button == BUTTON_NEXT) {
+		switch (ui.page) {
+		case PAGE_NODES:
+			ui.page = PAGE_STATUS;
+			break;
+		case PAGE_STATUS:
+			ui.page = PAGE_ACTIONS;
+			break;
+		case PAGE_ACTIONS:
+			ui.action = (ui.action + 1) % ACTION_COUNT;
+			break;
+		case PAGE_TARGETS:
+			ui.target_index = (ui.target_index + 1) % (ui.target_count + 1);
+			break;
+		}
+		return;
+	}
+	if (ui.page == PAGE_NODES || ui.page == PAGE_STATUS) {
+		ui.page = PAGE_ACTIONS;
+	} else if (ui.page == PAGE_TARGETS) {
+		const struct meshcore_advert *node = selected_repeater();
+
+		ui.page = PAGE_ACTIONS;
+		if (node != NULL) {
+			start_ping(outputs, node, "button", rx_result);
+		} else if (ui.target_index < ui.target_count) {
+			set_feedback("Node expired");
+			output_line(outputs, "ping error=unknown-node via=button\n");
+		}
 	} else {
-		output_line(outputs, "commands: discover, nodes, ping <64-hex-key>, sleep\n");
+		switch (ui.action) {
+		case ACTION_DISCOVER:
+			output_line(outputs, "discover_start via=button\n");
+			send_request(outputs, NULL, rx_result);
+			break;
+		case ACTION_PING:
+			open_targets();
+			break;
+		case ACTION_SLEEP:
+			sleep_requested = true;
+			break;
+		case ACTION_BACK:
+			ui.page = PAGE_NODES;
+			ui.action = ACTION_DISCOVER;
+			break;
+		case ACTION_COUNT:
+			break;
+		}
 	}
 }
 
@@ -500,6 +642,41 @@ static int show_pairing(int passkey)
 	return render_lines(lines, ARRAY_SIZE(lines));
 }
 
+static int show_actions(void)
+{
+	static const char *const labels[ACTION_COUNT] = {
+		[ACTION_DISCOVER] = "> Discover",
+		[ACTION_PING] = "> Ping repeater",
+		[ACTION_SLEEP] = "> Sleep",
+		[ACTION_BACK] = "> Back",
+	};
+	const char *const lines[] = {"Actions", labels[ui.action], ui.feedback, "",
+				    "Tap next/Hold OK"};
+
+	return render_lines(lines, ARRAY_SIZE(lines));
+}
+
+static int show_targets(void)
+{
+	const struct meshcore_advert *node = selected_repeater();
+	char label[17] = "> Back";
+	char detail[17] = "";
+	char key[9];
+
+	if (node != NULL) {
+		bin2hex(node->key, 4, key, sizeof(key));
+		snprintk(label, sizeof(label), "> %.14s", node->name[0] ? node->name : key);
+		snprintk(detail, sizeof(detail), "Key %s", key);
+	} else if (ui.target_index < ui.target_count) {
+		snprintk(label, sizeof(label), "> Node expired");
+	} else if (ui.target_count == 0) {
+		snprintk(detail, sizeof(detail), "No repeaters");
+	}
+	const char *const lines[] = {"Ping repeater", label, detail, "", "Tap next/Hold OK"};
+
+	return render_lines(lines, ARRAY_SIZE(lines));
+}
+
 static void put_to_sleep(struct console_outputs outputs, bool screen_ready)
 {
 	output_line(outputs, "sleep entering=system-off wake=USER\n");
@@ -513,6 +690,7 @@ static void put_to_sleep(struct console_outputs outputs, bool screen_ready)
 
 	if (result != 0) {
 		output_printf(outputs, "sleep error=%d\n", result);
+		set_feedback("Sleep blocked");
 		return;
 	}
 	finish_exchange();
@@ -565,9 +743,10 @@ int main(void)
 			(outputs.ble_session != 0 && outputs.ble_session != previous.ble_session);
 		const int passkey = ble_console_passkey();
 		const bool pairing_changed = passkey != last_screen_passkey;
-		const bool refresh = pairing_changed ||
+		enum button_action button;
+		const bool button_pressed = k_msgq_get(&button_actions, &button, K_NO_WAIT) == 0;
+		const bool refresh = pairing_changed || (button_pressed && passkey < 0) ||
 			(now_ms >= next_screen_ms && (passkey < 0 || screen_result != 0));
-		const int radio_result = config_result == 0 ? rx_result : config_result;
 
 		if (config_result == 0 && rx_result != 0 && now_ms >= next_rx_retry_ms) {
 			next_rx_retry_ms = now_ms + 1000;
@@ -580,6 +759,10 @@ int main(void)
 		if (outputs.usb) {
 			ble_console_print_pairing_events();
 		}
+		if (button_pressed && passkey < 0 && screen_result == 0) {
+			process_button(button, outputs, &rx_result);
+		}
+		const int radio_result = config_result == 0 ? rx_result : config_result;
 
 		if (refresh || (console_open && (new_listener || now_ms >= next_status_ms))) {
 			k_spinlock_key_t key = k_spin_lock(&status_lock);
@@ -596,7 +779,11 @@ int main(void)
 				if (screen_init == 0) {
 					if (passkey >= 0) {
 						screen_result = show_pairing(passkey);
-					} else if (atomic_get(&status_page)) {
+					} else if (ui.page == PAGE_ACTIONS) {
+						screen_result = show_actions();
+					} else if (ui.page == PAGE_TARGETS) {
+						screen_result = show_targets();
+					} else if (ui.page == PAGE_STATUS) {
 						screen_result = show_status(&status, gnss, radio_result,
 									    outputs.ble_session != 0);
 					} else {
@@ -623,7 +810,7 @@ int main(void)
 					      "Mesh-Finder stage=5 mode=on-demand t_ms=%lld ready=%d config=%d rx=%d"
 					      " frames=%u tagged=%u gnss=%s gnss_updates=%u sats=%u"
 					      " screen=%d console_drops=%ld nodes=%u advert_drops=%ld rejected_adverts=%u"
-					      " ble=%d ble_drops=%ld command_drops=%ld\n",
+					      " ble=%d ble_drops=%ld command_drops=%ld controls=menu\n",
 					      (long long)now_ms, radio_ready, config_result, rx_result,
 					      status.latest_packet.number, status.tagged_packets, gnss,
 					      status.gnss_updates, status.latest_fix.satellites,
@@ -638,8 +825,10 @@ int main(void)
 		if (exchange.kind != EXCHANGE_IDLE && k_uptime_get() >= exchange.until_ms) {
 			if (exchange.kind == EXCHANGE_DISCOVER) {
 				output_printf(outputs, "discover_done replies=%u\n", exchange.replies);
+				snprintk(ui.feedback, sizeof(ui.feedback), "%u replies", exchange.replies);
 			} else {
 				output_line(outputs, "ping timeout=no-matching-direct-reply\n");
+				set_feedback("Ping timeout");
 			}
 			finish_exchange();
 		}
@@ -652,11 +841,12 @@ int main(void)
 		}
 		struct console_command command;
 
-		if (!atomic_get(&sleep_requested) && ble_console_read_command(&command) &&
+		if (!sleep_requested && ble_console_read_command(&command) &&
 		    command.session == outputs.ble_session && command.session == ble_console_session()) {
 			process_command(outputs, command.text, &rx_result);
 		}
-		if (atomic_set(&sleep_requested, 0)) {
+		if (sleep_requested) {
+			sleep_requested = false;
 			put_to_sleep(outputs, screen_init == 0);
 			next_screen_ms = 0;
 		}

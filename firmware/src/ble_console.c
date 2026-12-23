@@ -223,38 +223,30 @@ static void notify_changed(enum bt_nus_send_status status)
 
 static void receive_command(struct bt_conn *conn, const uint8_t *data, uint16_t length)
 {
-	static struct console_command command;
-	static size_t used;
-	static bool discard;
+	static struct command_line line;
+	static uint32_t previous_session;
 	const uint32_t session = ble_console_session();
 
 	if (session == 0 || bt_conn_get_security(conn) < BT_SECURITY_L3) {
 		return;
 	}
-	if (command.session != session) {
-		command.session = session;
-		used = 0;
-		discard = false;
+	if (previous_session != session) {
+		previous_session = session;
+		line.used = 0;
+		line.discard = false;
 	}
 	for (size_t i = 0; i < length; ++i) {
-		const uint8_t byte = data[i];
+		const enum command_line_result state = command_line_feed(&line, data[i]);
 
-		if (byte == '\r' || byte == '\n') {
-			if (used != 0 && !discard) {
-				command.text[used] = '\0';
-				if (k_msgq_put(&ble_commands, &command, K_NO_WAIT) != 0) {
-					atomic_inc(&dropped_commands);
-				}
-			}
-			discard = false;
-			used = 0;
-		} else if (!discard) {
-			if (byte < ' ' || byte > '~' || used == sizeof(command.text) - 1) {
-				discard = true;
+		if (state == COMMAND_READY) {
+			struct console_command command = {.session = session};
+
+			memcpy(command.text, line.text, strlen(line.text) + 1);
+			if (k_msgq_put(&ble_commands, &command, K_NO_WAIT) != 0) {
 				atomic_inc(&dropped_commands);
-			} else {
-				command.text[used++] = (char)byte;
 			}
+		} else if (state == COMMAND_DROPPED) {
+			atomic_inc(&dropped_commands);
 		}
 	}
 }

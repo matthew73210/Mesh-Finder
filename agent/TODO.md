@@ -12,16 +12,16 @@
    - [x] Battery-powered operation and LoRa reception with zero console drops.
    - [x] **Stage 4T — passive discovery on the T096.** Five adverts produced two unique nodes. Node names, deduplication, and the status and Nodes screens passed.
 5. [x] Active discovery, targeted repeater ping, and USER sleep/wake software. [Stage 5 build record](../docs/stage-5-active.md)
-   - [ ] **Stage 5T — hardware validation.** Active discovery and BLE-initiated sleep with USER wake passed. Targeted ping remains open following command rejection. Verify long-press sleep entry, BLE reconnect after wake, and the transmit cooldown when retesting.
-   - [ ] Diagnose ping command handling across BLE fragments, full-key decoding and node lookup. Report separate errors for malformed keys, unknown nodes, and incompatible roles.
-   - [ ] Add on-screen actions for discovery, targeted ping, and sleep. Use a short USER press to move and a long press to select or confirm.
+   - [ ] **Stage 5T — hardware validation.** Active discovery and BLE-initiated sleep with USER wake passed. Retest targeted ping, long-press menu actions, BLE reconnect after wake, and the transmit cooldown.
+   - [x] Handle full-key ping commands across BLE fragments and surrounding whitespace. Accept a unique short key or name and report distinct validation errors.
+   - [x] Add on-screen actions for discovery, targeted ping, and sleep. Use a short USER press to move and a long press to select or confirm.
    - [ ] Investigate the 55–57 dB RSSI spread among replies associated with one node. Require adequate physical transmitter attribution before using these observations for localisation.
 6. [ ] Persistent measurement storage.
 7. [ ] Mathematical localisation algorithm.
 8. [ ] On-device user interface, including packet detail and satellite information screens.
 9. [ ] Hardware validation and field testing.
 
-Stage 5T remains open for targeted ping. [Stage 5T results](../docs/stage-5-active.md#stage-5t-results)
+Stage 5T remains open for the updated firmware retest. [Test instructions](../docs/stage-5-active.md#test-on-the-iphone)
 
 ## Deferred GNSS regression
 
