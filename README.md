@@ -6,9 +6,9 @@ Planned capabilities include passive packet reception, active discovery and targ
 
 ## Development status
 
-Stage 3 adds on-device RSSI and SNR acquisition with GNSS tagging when a fresh fix is available. The latest observation is retained in RAM. Hardware validation is pending, and Stage 4 passive node discovery awaits approval. See the [acquisition notes](docs/stage-3-acquisition.md), [project state](agent/PROJECT_STATE.md) and [development checklist](agent/TODO.md).
+Mesh-Finder's selected firmware architecture is Zephyr with nRF Connect SDK, with UF2 builds for the Heltec T096. Stage 1 has verified the existing ZephCore T096 target and assessed components for reuse. The Zephyr/NCS foundation awaits approval. See the [project state](agent/PROJECT_STATE.md) and [development checklist](agent/TODO.md).
 
-## Build
+## Earlier prototype build
 
 From the repository root with PlatformIO Core 6 installed:
 
@@ -16,7 +16,7 @@ From the repository root with PlatformIO Core 6 installed:
 pio run -e mesh_finder_t096
 ```
 
-See the [Stage 2 build record](docs/stage-2-build.md) for the upstream reference build, default listen settings, artifacts, and validation status.
+This command builds the earlier PlatformIO/Arduino prototype. See the [prototype build record](docs/stage-2-build.md) and [acquisition notes](docs/stage-3-acquisition.md) for its measured results and hardware validation status.
 
 ## Attribution and licence
 

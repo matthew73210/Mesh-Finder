@@ -1,5 +1,7 @@
 # Stage 1 · MeshCore and Heltec T096 analysis
 
+The [ZephCore evaluation](../agent/ARCHITECTURE.md#zephcore-evaluation) supplies the foundation handoff for the selected Zephyr/NCS architecture. The build selection in this original MeshCore analysis records the earlier PlatformIO/Arduino prototype.
+
 MeshCore baseline is `main` at `0ec908371c9e3e6c9244edff323990cfcf794a88`. Hardware evidence is Heltec's V0.2 schematic and T096 datasheet. The conclusions below are from source and document inspection. The PCB revision, bootloader, and regional variant of the physical test unit are still unverified. [Upstream commit](https://github.com/meshcore-dev/MeshCore/commit/0ec908371c9e3e6c9244edff323990cfcf794a88) · [V0.2 schematic](https://resource.heltec.cn/download/Mesh_Node_T096/Schematic/Mesh_Node_T096_V0.2.pdf) · [T096 datasheet](https://resource.heltec.cn/download/Mesh_Node_T096/Datasheet/Mesh%20Node%20T096.pdf)
 
 ## Board and build foundation
