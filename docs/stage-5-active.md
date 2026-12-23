@@ -17,8 +17,20 @@
 
 The Stage 4T GNSS regression remains deferred. Stage 5T can exercise discovery, ping, and sleep without a position fix. [Deferred GNSS work](../agent/TODO.md#deferred-gnss-regression)
 
+## Stage 5T results
+
+| Check | Result | Hardware evidence |
+| --- | --- | --- |
+| Active discovery | Pass | A 263 ms request produced three recognised zero-hop replies from a repeater (role 2). The node table kept one entry and reported `discover_done replies=3`. Passive reception resumed and the signed advert was recognised. |
+| Targeted ping | Fail | The node-name attempt and the reported full-key attempt were rejected. The capture contains `ping error=use-full-key-of-known-role-2-node` and shows no ping transmission. |
+| Sleep and wake | Pass via BLE | The operator confirmed that the Bluetooth `sleep` command works and USER wakes the T096. Long-press entry and post-wake BLE reconnect were not separately recorded. |
+
+The recorded public key is valid 64-character hexadecimal text. The error appears before the transmit path and covers several validation failures. The capture does not show the exact command bytes received by the firmware, so the failing validation remains unresolved.
+
+The three recognised replies reported RSSI of −7, −64, and −8 dBm and SNR of +13, +9, and +13 dB. The RSSI spread was up to 57 dB. Zero-hop classification alone cannot establish that the same radio physically transmitted all three frames. The attribution follow-up is tracked for localisation. GNSS tagging remains unverified and the GNSS investigation remains deferred. [Follow-up checklist](../agent/TODO.md)
+
 ## Build and verification
 
-Build for `heltec_t096` with the pinned nRF Connect SDK v3.4.3 workspace. Use the existing [standalone build instructions](stage-2-zephyr.md#build) with a fresh build directory. The host checks exercised the discovery wire format, reply filtering, signed metadata preservation, and encrypted clock-request interoperability with upstream MeshCore's Ed25519 key exchange and OpenSSL's AES/HMAC through a host PSA shim. On-air interoperability, iPhone commands, and System OFF wake are pending Stage 5T.
+Build for `heltec_t096` with the pinned nRF Connect SDK v3.4.3 workspace. Use the existing [standalone build instructions](stage-2-zephyr.md#build) with a fresh build directory. The host checks exercised the discovery wire format, reply filtering, signed metadata preservation, and encrypted clock-request interoperability with upstream MeshCore's Ed25519 key exchange and OpenSSL's AES/HMAC through a host PSA shim. See the [Stage 5T results](#stage-5t-results) for hardware status.
 
 The build used 229,448 bytes of flash and 75,036 bytes of RAM. The 459,264-byte UF2 contains 897 nRF52840 blocks. Its contents match the application HEX and write to `0x26000–0x5e0ff`, within the existing application partition. The SHA-256 is `80989f249d0e1ddce65b8e8119d1336c29034eb883bb2a3124e7f5d207419f83`.

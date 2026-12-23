@@ -22,7 +22,9 @@ The Stage 4T run reported zero satellites and no fix after 10 minutes outdoors u
 
 ## Stage 5T · Active discovery, targeted ping, and sleep
 
-On battery power, use iPhone Bluetooth UART to run `discover`, `nodes`, and `ping <key>` against a known compatible repeater. Compare local and remote SNR in the discovery result, check the targeted reply and cooldown, and verify passive reception resumes after transmitting. Confirm the T096 enters System OFF from the UART command and a long USER press, wakes with USER, and accepts an iPhone reconnect. Hardware testing is pending. [Stage 5T instructions](../docs/stage-5-active.md#test-on-the-iphone)
+**Result:** Active discovery and BLE-initiated sleep with USER wake passed. Targeted ping failed during command handling. Passive reception resumed, and the operator reported zero console drops. [Stage 5T results](../docs/stage-5-active.md#stage-5t-results)
+
+For the retest, capture the `nodes` output, exact ping command, `ping_tx`, and a matching `ping_reply` from the known repeater. Verify the transmit cooldown. The capture still needs explicit evidence of long-press sleep entry and BLE reconnect after wake. [Test instructions](../docs/stage-5-active.md#test-on-the-iphone)
 
 ## Prototype evidence and later tests
 
