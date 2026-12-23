@@ -25,8 +25,8 @@ The firmware compiled with 84,360 bytes of flash and 26,364 bytes of static RAM.
 
 ## Stage 3T result
 
-**GNSS and RF passed. Visual screen confirmation is pending.** the local field log contains 40 status lines over 197.255 seconds. All report `ready=1 config=0 rx=0 screen=0 console_drops=0`, and uptime increases throughout the capture.
+**Stage 3T passed for GNSS, RF, and basic display operation.** the local field log contains 40 status lines over 197.255 seconds. All report `ready=1 config=0 rx=0 screen=0 console_drops=0`, and uptime increases throughout the capture.
 
 - Frame counters rose from 2 to 12 and tagged counters from 2 to 10. The ten packet lines report RSSI from −62 to −19 dBm and SNR from −2 to +14 dB.
 - All eight newly tagged packets have fix ages of 158–960 ms, within the 2,500 ms limit. The capture shows fix acquisition, loss, and recovery. Packets 11 and 12 arrived during a no-fix interval and retained their RF metrics without coordinates.
-- The display path returned success throughout the capture. The screen observation fields in the file are blank. A brief description of the visible screen before and after a fix and after reception is still needed to close the checkpoint.
+- The display path returned success throughout the capture, and the operator confirmed the screen worked. The operator also reported slow fix acquisition and quick fix loss. The capture shows fix loss and recovery, but it starts after boot and cannot establish time to first fix. The requested packet and satellite detail screens are tracked in Stage 8.

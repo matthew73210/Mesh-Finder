@@ -10,7 +10,7 @@ Flash the Zephyr/NCS UF2, capture the bootloader observations and serial-console
 
 Flash the Stage 3 UF2 and record startup, screen output, GNSS acquisition, and reception before and after a fix. Paste the result in the local field log. Validate the status screen and verify that each tagged packet has a fresh fix and its own metrics. [Test instructions](../docs/stage-3-zephyr.md#hardware-test)
 
-**Result:** GNSS and RF passed. Display operations reported success, with visual screen confirmation pending. [Stage 3T results](../docs/stage-3-zephyr.md#stage-3t-result)
+**Result:** Passed. The console confirmed GNSS and RF acquisition, and the operator confirmed the basic screen worked. [Stage 3T results](../docs/stage-3-zephyr.md#stage-3t-result)
 
 ## Prototype evidence and later tests
 
