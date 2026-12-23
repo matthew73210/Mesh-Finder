@@ -6,7 +6,7 @@ Planned capabilities include passive packet reception, active discovery and targ
 
 ## Development status
 
-Mesh-Finder's receive-only Zephyr/NCS firmware builds a drag-and-drop UF2 for the Heltec T096. Stage 4 adds passive discovery from signed public MeshCore adverts and a Nodes page alongside the GNSS and RF status page. Stage 4T hardware testing is pending. [Test instructions](docs/stage-4-discovery.md#hardware-test) · [Project state](agent/PROJECT_STATE.md) · [Development checklist](agent/TODO.md)
+Mesh-Finder's receive-only Zephyr/NCS firmware builds a drag-and-drop UF2 for the Heltec T096. Stage 4 adds passive discovery from signed public MeshCore adverts and a Nodes page alongside the GNSS and RF status page. A Bluetooth LE serial console supports iPhone field capture. Stage 4T hardware testing is pending. [iPhone connection](docs/stage-4-bluetooth.md) · [Test instructions](docs/stage-4-discovery.md#hardware-test) · [Project state](agent/PROJECT_STATE.md)
 
 ## Build
 

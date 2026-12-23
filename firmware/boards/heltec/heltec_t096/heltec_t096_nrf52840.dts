@@ -21,6 +21,7 @@
 		zephyr,code-partition = &code_partition;
 		zephyr,console = &cdc_acm_uart;
 		zephyr,display = &mono_tft;
+		zephyr,bt-hci = &bt_hci_controller;
 	};
 
 	aliases {
@@ -105,6 +106,14 @@
 		};
 	};
 
+};
+
+&bt_hci_controller {
+	status = "okay";
+};
+
+&bt_hci_sdc {
+	status = "disabled";
 };
 
 &gpio0 {

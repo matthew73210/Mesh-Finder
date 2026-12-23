@@ -10,8 +10,11 @@ manifest:
           - cmsis_6
           - hal_nordic
           - loramac-node
+          - mbedtls
           - nrfxlib
+          - oberon-psa-crypto
           - openthread
+          - tf-psa-crypto
     - name: monocypher
       url: https://github.com/LoupVaillant/Monocypher.git
       revision: ab2b16dd619ad5f6979a4fbe69cfa324a6fcc35f # Monocypher 4.0.3

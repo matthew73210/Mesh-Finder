@@ -7,7 +7,8 @@
 3. [x] GNSS and RF measurement acquisition on the Zephyr/NCS foundation, with a status screen.
    - [x] **Stage 3T — GNSS, RF and screen hardware test.** [Hardware test result](../docs/stage-3-zephyr.md#stage-3t-result)
 4. [x] Passive node discovery and T096 Nodes page. [Stage 4 build record](../docs/stage-4-discovery.md)
-   - [ ] **Stage 4T — discovery and screen hardware test.**
+   - [x] Bluetooth LE survey console for iPhone testing. [Connection instructions](../docs/stage-4-bluetooth.md)
+   - [ ] **Stage 4T — discovery, screen, and iPhone Bluetooth hardware test.**
 5. [ ] Active discovery and pinging.
 6. [ ] Persistent measurement storage.
 7. [ ] Mathematical localisation algorithm.

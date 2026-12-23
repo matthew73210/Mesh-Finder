@@ -16,6 +16,8 @@ Flash the Stage 3 UF2 and record startup, screen output, GNSS acquisition, and r
 
 Flash the Stage 4 UF2 and capture a known node's first advert and a repeat. Verify that the name appears on the Nodes page, the repeat leaves the node count unchanged, and the USER button switches between Nodes and RF/GNSS status. If a relay is available, check the forwarded route marker. Record the paired packet and advert lines alongside the screen observations. Hardware results are pending. [Test instructions](../docs/stage-4-discovery.md#hardware-test)
 
+For the Bluetooth build, unplug USB and run the test from a battery-powered T096 with an iPhone UART app. Verify PIN pairing, status and packet output, and reconnect after disconnecting from the app. Copy the terminal contents into the same capture. [iPhone test instructions](../docs/stage-4-bluetooth.md)
+
 ## Prototype evidence and later tests
 
 Stages 0 and 1 validated documentation, repository metadata, and source evidence. Stage 2 completed the reference and standalone builds, static receive-only checks, and host mock checks. See the [Stage 2 build record](../docs/stage-2-build.md). For future runs, record the commit, test conditions, results, and failures. For hardware runs, also record the board revision, firmware versions, regional configuration, and radio gain settings.

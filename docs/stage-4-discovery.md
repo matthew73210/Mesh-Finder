@@ -18,7 +18,7 @@ The build used 97,376 bytes of flash and 34,428 bytes of RAM. The 195,072-byte U
 
 ## Hardware test
 
-1. Flash the Stage 4 UF2 through the T096 bootloader drive. Open the serial console at **115200 baud**.
+1. Flash the Stage 4 UF2 through the T096 bootloader drive. For the Bluetooth build, connect using the [iPhone Bluetooth instructions](stage-4-bluetooth.md). USB serial is also available at **115200 baud**.
 2. On the Nodes page, note the initial count. Transmit an advert from a known MeshCore node on **869.618 MHz, 62.5 kHz bandwidth, SF8, CR 4/5, private sync word**. Verify that the name appears and the console shows a corresponding `advert packet=` line. Send another advert from the same key and check that the node count stays the same.
 3. Press USER to switch to the RF/GNSS page and back. If a relay is available, capture a forwarded advert and check for the `R` marker and `path=flood-relay`.
 4. Paste the relevant console lines and screen observations into the local field log. Note the sender and when you sent each advert.

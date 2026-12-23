@@ -4,7 +4,7 @@ list(APPEND BOARD_ROOT ${CMAKE_CURRENT_SOURCE_DIR})
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(mesh_finder)
 
-target_sources(app PRIVATE src/main.c src/survey.c src/display_mono_tft.c)
+target_sources(app PRIVATE src/main.c src/survey.c src/display_mono_tft.c src/ble_console.c)
 
 # Use only the portable verifier dependency, independently of the ZephCore application.
 set(MONOCYPHER_SRC "${ZEPHYR_BASE}/../modules/lib/monocypher/src")

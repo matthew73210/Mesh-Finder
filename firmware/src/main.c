@@ -1,4 +1,5 @@
 #include <errno.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <string.h>
 #include <zephyr/device.h>
@@ -15,6 +16,7 @@
 
 #include "survey.h"
 #include "discovery.h"
+#include "ble_console.h"
 
 static const struct device *const radio = DEVICE_DT_GET(DT_ALIAS(lora0));
 static const struct device *const gps = DEVICE_DT_GET(DT_ALIAS(survey_gnss));
@@ -122,7 +124,33 @@ static void receive_frame(const struct device *dev, uint8_t *data,
 	}
 }
 
-static void process_adverts(bool console_open)
+struct console_outputs {
+	bool usb;
+	uint32_t ble_session;
+};
+
+static void output_line(struct console_outputs outputs, const char *line)
+{
+	if (outputs.usb) {
+		printk("%s", line);
+	}
+	if (outputs.ble_session != 0) {
+		ble_console_write(outputs.ble_session, line);
+	}
+}
+
+static __printf_like(2, 3) void output_printf(struct console_outputs outputs, const char *fmt, ...)
+{
+	char line[CONSOLE_LINE_SIZE];
+	va_list args;
+
+	va_start(args, fmt);
+	vsnprintk(line, sizeof(line), fmt, args);
+	va_end(args);
+	output_line(outputs, line);
+}
+
+static void process_adverts(struct console_outputs outputs)
 {
 	struct advert_frame frame;
 
@@ -135,15 +163,16 @@ static void process_adverts(bool console_open)
 		}
 		const bool added = discovery_record(&nodes, &advert);
 
-		if (console_open) {
+		if (outputs.usb || outputs.ble_session != 0) {
 			char key[MESHCORE_KEY_BYTES * 2 + 1];
 			const char *path = advert.path == ADVERT_ZERO_HOP ? "zero-hop" :
 				advert.path == ADVERT_FLOOD_RELAY ? "flood-relay" : "direct-path";
 
 			bin2hex(advert.key, sizeof(advert.key), key, sizeof(key));
-			printk("advert packet=%u node=%s name=\"%s\" role=%u path=%s hops=%u new=%d\n",
-			       frame.packet, key, nodes.recent[0].name, nodes.recent[0].role,
-			       path, advert.hops, added);
+			output_printf(outputs,
+				      "advert packet=%u node=%s name=\"%s\" role=%u path=%s hops=%u new=%d\n",
+				      frame.packet, key, nodes.recent[0].name, nodes.recent[0].role,
+				      path, advert.hops, added);
 		}
 	}
 }
@@ -166,21 +195,28 @@ static const char *gps_status(const struct survey_state *status, int64_t now_ms)
 	}
 }
 
-static void print_packet(const struct observation *packet)
+static void print_packet(struct console_outputs outputs, const struct observation *packet)
 {
-	printk("packet=%u rx_ms=%lld bytes=%u rssi_dbm=%d snr_db=%d tagged=%d",
-	       packet->number, (long long)packet->received_ms, packet->bytes, packet->rssi_dbm,
-	       packet->snr_db, packet->tagged);
+	char line[CONSOLE_LINE_SIZE];
+	size_t used = snprintk(line, sizeof(line),
+			       "packet=%u rx_ms=%lld bytes=%u rssi_dbm=%d snr_db=%d tagged=%d",
+			       packet->number, (long long)packet->received_ms, packet->bytes,
+			       packet->rssi_dbm, packet->snr_db, packet->tagged);
+
 	if (packet->tagged) {
 		const struct survey_fix *fix = &packet->fix;
 
-		printk(" fix_age_ms=%lld utc_ms=%u sats=%u hdop_x1000=%u quality=%u"
-		       " lat_ndeg=%lld lon_ndeg=%lld",
-		       (long long)(packet->received_ms - fix->acquired_ms), fix->utc_ms_of_day,
-		       fix->satellites, fix->hdop_milli, fix->quality,
-		       (long long)fix->latitude_ndeg, (long long)fix->longitude_ndeg);
+		used += snprintk(line + used, sizeof(line) - used,
+				 " fix_age_ms=%lld utc_ms=%u sats=%u hdop_x1000=%u quality=%u"
+				 " lat_ndeg=%lld lon_ndeg=%lld",
+				 (long long)(packet->received_ms - fix->acquired_ms), fix->utc_ms_of_day,
+				 fix->satellites, fix->hdop_milli, fix->quality,
+				 (long long)fix->latitude_ndeg, (long long)fix->longitude_ndeg);
 	}
-	printk("\n");
+	used = MIN(used, sizeof(line) - 2);
+	line[used++] = '\n';
+	line[used] = '\0';
+	output_line(outputs, line);
 }
 
 static int init_screen(void)
@@ -222,7 +258,7 @@ static int render_lines(const char *const *lines, size_t count)
 	return rc == 0 ? cfb_framebuffer_finalize(screen) : rc;
 }
 
-static int show_nodes(int radio_result)
+static int show_nodes(int radio_result, bool ble_streaming)
 {
 	char header[17];
 	char rows[4][17] = {0};
@@ -231,7 +267,8 @@ static int show_nodes(int radio_result)
 	if (radio_result != 0) {
 		snprintk(header, sizeof(header), "Radio error %d", radio_result);
 	} else {
-		snprintk(header, sizeof(header), "Nodes %u", (unsigned int)nodes.count);
+		snprintk(header, sizeof(header), "Nodes %u%s", (unsigned int)nodes.count,
+			 ble_streaming ? " BT" : "");
 	}
 	if (nodes.count == 0 && radio_result == 0) {
 		snprintk(rows[0], sizeof(rows[0]), "Awaiting advert");
@@ -248,12 +285,18 @@ static int show_nodes(int radio_result)
 				 node->key[0], node->key[1], node->key[2], node->key[3]);
 		}
 	}
+	unsigned int passkey;
+
+	if (ble_console_passkey(&passkey)) {
+		snprintk(header, sizeof(header), "BT PIN %06u", passkey);
+	}
 	return render_lines(lines, ARRAY_SIZE(lines));
 }
 
 static int show_status(const struct survey_state *status, const char *gnss,
-		       int radio_result)
+		       int radio_result, bool ble_streaming)
 {
+	char header[17];
 	char radio_line[17];
 	char gps_line[17];
 	char count_line[17];
@@ -274,7 +317,14 @@ static int show_status(const struct survey_state *status, const char *gnss,
 		snprintk(signal_line, sizeof(signal_line), "%d dBm %d dB",
 			 status->latest_packet.rssi_dbm, status->latest_packet.snr_db);
 	}
-	const char *const lines[] = {"Mesh-Finder", radio_line, gps_line, count_line, signal_line};
+	unsigned int passkey;
+
+	if (ble_console_passkey(&passkey)) {
+		snprintk(header, sizeof(header), "BT PIN %06u", passkey);
+	} else {
+		snprintk(header, sizeof(header), "Mesh-Finder%s", ble_streaming ? " BT" : "");
+	}
+	const char *const lines[] = {header, radio_line, gps_line, count_line, signal_line};
 	return render_lines(lines, ARRAY_SIZE(lines));
 }
 
@@ -292,21 +342,28 @@ int main(void)
 	}
 	const int radio_result = config_result == 0 ? rx_result : config_result;
 	int screen_result = init_screen();
+	const int ble_result = ble_console_init();
 	bool panel_on = false;
-	bool console_was_open = false;
+	struct console_outputs previous = {0};
 	int64_t next_status_ms = 0;
 	int64_t next_screen_ms = 0;
 
 	while (true) {
 		const int64_t now_ms = k_uptime_get();
 		uint32_t dtr = 0;
-		const bool console_open = device_is_ready(console) &&
-			uart_line_ctrl_get(console, UART_LINE_CTRL_DTR, &dtr) == 0 && dtr != 0;
+		const struct console_outputs outputs = {
+			.usb = device_is_ready(console) &&
+				uart_line_ctrl_get(console, UART_LINE_CTRL_DTR, &dtr) == 0 && dtr != 0,
+			.ble_session = ble_console_session(),
+		};
+		const bool console_open = outputs.usb || outputs.ble_session != 0;
+		const bool new_listener = (outputs.usb && !previous.usb) ||
+			(outputs.ble_session != 0 && outputs.ble_session != previous.ble_session);
 
-		process_adverts(console_open);
+		process_adverts(outputs);
 
 		if (now_ms >= next_screen_ms || (console_open &&
-		    (!console_was_open || now_ms >= next_status_ms))) {
+		    (new_listener || now_ms >= next_status_ms))) {
 			k_spinlock_key_t key = k_spin_lock(&status_lock);
 			const struct survey_state status = survey;
 
@@ -318,7 +375,8 @@ int main(void)
 				next_screen_ms = now_ms + 1000;
 				if (screen_result == 0) {
 					screen_result = atomic_get(&status_page) ?
-						show_status(&status, gnss, radio_result) : show_nodes(radio_result);
+						show_status(&status, gnss, radio_result, outputs.ble_session != 0) :
+						show_nodes(radio_result, outputs.ble_session != 0);
 					if (screen_result == 0 && !panel_on) {
 						screen_result = display_blanking_off(screen);
 						if (screen_result == 0) {
@@ -329,16 +387,19 @@ int main(void)
 				}
 			}
 
-			if (console_open && (!console_was_open || now_ms >= next_status_ms)) {
+			if (console_open && (new_listener || now_ms >= next_status_ms)) {
 				next_status_ms = now_ms + 5000;
-				printk("Mesh-Finder stage=4 mode=rx-only t_ms=%lld ready=%d config=%d rx=%d"
-				       " frames=%u tagged=%u gnss=%s gnss_updates=%u sats=%u"
-				       " screen=%d console_drops=%ld nodes=%u advert_drops=%ld rejected_adverts=%u\n",
-				       (long long)now_ms, radio_ready, config_result, rx_result,
-				       status.latest_packet.number, status.tagged_packets, gnss,
-				       status.gnss_updates, status.latest_fix.satellites,
-				       screen_result, (long)atomic_get(&console_drops), (unsigned int)nodes.count,
-				       (long)atomic_get(&advert_drops), rejected_adverts);
+				output_printf(outputs,
+					      "Mesh-Finder stage=4 mode=rx-only t_ms=%lld ready=%d config=%d rx=%d"
+					      " frames=%u tagged=%u gnss=%s gnss_updates=%u sats=%u"
+					      " screen=%d console_drops=%ld nodes=%u advert_drops=%ld rejected_adverts=%u"
+					      " ble=%d ble_drops=%ld\n",
+					      (long long)now_ms, radio_ready, config_result, rx_result,
+					      status.latest_packet.number, status.tagged_packets, gnss,
+					      status.gnss_updates, status.latest_fix.satellites,
+					      screen_result, (long)atomic_get(&console_drops),
+					      (unsigned int)nodes.count, (long)atomic_get(&advert_drops),
+					      rejected_adverts, ble_result, ble_console_drops());
 			}
 		}
 
@@ -346,10 +407,10 @@ int main(void)
 
 		for (int i = 0; i < 8 && k_msgq_get(&console_packets, &packet, K_NO_WAIT) == 0; ++i) {
 			if (console_open) {
-				print_packet(&packet);
+				print_packet(outputs, &packet);
 			}
 		}
-		console_was_open = console_open;
+		previous = outputs;
 		k_sleep(K_MSEC(100));
 	}
 }
