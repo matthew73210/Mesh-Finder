@@ -1,0 +1,51 @@
+# Embedded builds and generated binaries
+.pio/
+.pioenvs/
+.piolibdeps/
+build/
+_build/
+cmake-build-*/
+dist/
+*.bin
+*.elf
+*.hex
+*.uf2
+*.map
+*.o
+*.obj
+*.a
+*.d
+*.su
+
+# Python environments and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local tools and temporary files
+.DS_Store
+._*
+.idea/
+.vscode/
+platformio.local.ini
+CMakeUserPresets.json
+*.tmp
+*.swp
+*~
+
+# Credentials and private key material
+.env
+.env.*
+!.env.example
+!.env.sample
+/secrets/
+credentials.json
+*.pem
+*.key
+
+# Local field measurements. Keep synthetic fixtures under tests/fixtures/.
+/data/local-surveys/
