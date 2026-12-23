@@ -9,7 +9,7 @@
 4. [x] Passive node discovery and T096 Nodes page. [Stage 4 build record](../docs/stage-4-discovery.md)
    - [x] Bluetooth LE survey console for iPhone testing. [Connection instructions](../docs/stage-4-bluetooth.md)
    - [x] iPhone BLE advertising and connection.
-   - [ ] PIN timing, iPhone authentication, and UART receipt. The PIN appeared on the original UF2 after the first report of a missing PIN. [Pairing retest](../docs/stage-4-bluetooth.md#missing-pin-retest)
+   - [ ] PIN display, iPhone authentication, and UART receipt. [Pairing retest](../docs/stage-4-bluetooth.md#missing-pin-retest)
    - [ ] **Stage 4T — discovery, screen, and iPhone Bluetooth hardware test.**
 5. [ ] Active discovery and pinging.
 6. [ ] Persistent measurement storage.
