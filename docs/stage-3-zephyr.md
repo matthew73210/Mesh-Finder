@@ -13,7 +13,7 @@ The firmware runs on the T096 without a host and remains receive-only. The scree
 
 Follow the [Stage 2 NCS build instructions](stage-2-zephyr.md#build) with a fresh build directory. This build uses NCS v3.4.3 and the same T096 application partition. The delivered UF2 is `build/stage-3/Mesh-Finder-T096-zephyr-stage3.uf2`.
 
-The firmware compiled with 84,360 bytes of flash and 26,364 bytes of static RAM. The generated UF2 uses family `0xADA52840`, writes only `0x26000–0x3A9FF`, and matched all 84,352 Intel HEX data bytes. Host tests exercised packet association, RF-only records, fix-age boundaries, fix loss and recovery, valid zero coordinates, and uptime beyond 32 bits under AddressSanitizer and UndefinedBehaviorSanitizer. NCS reports experimental GNSS and MIPI-DBI options and the known nRF52840 duplicate-address Devicetree warnings. The Stage 3 image has not been tested on the physical board.
+The firmware compiled with 84,360 bytes of flash and 26,364 bytes of static RAM. The generated UF2 uses family `0xADA52840`, writes only `0x26000–0x3A9FF`, and matched all 84,352 Intel HEX data bytes. Host tests exercised packet association, RF-only records, fix-age boundaries, fix loss and recovery, valid zero coordinates, and uptime beyond 32 bits under AddressSanitizer and UndefinedBehaviorSanitizer. NCS reports experimental GNSS and MIPI-DBI options and the known nRF52840 duplicate-address Devicetree warnings. See the [physical capture results](#stage-3t-result) for hardware validation.
 
 ## Hardware test
 
@@ -22,3 +22,11 @@ The firmware compiled with 84,360 bytes of flash and 26,364 bytes of static RAM.
 3. Let the T096 acquire a GNSS fix under open sky. Capture a few status lines before and after the first fix. Look for `gnss=fix` in the console and a satellite count on the screen. If a fix never appears, record your sky conditions and how long you waited.
 4. Trigger a known sender during capture if available. Use the same profile as Stage 2T (869.618 MHz, 62.5 kHz bandwidth, SF8, CR 4/5, private sync word). If possible, receive a frame before the fix and another after it. Look for a rising RX count, RSSI/SNR on screen, and a `packet=` line with `tagged=1` after the fix.
 5. Paste the output and screen observations into the local field log and tell me when the file is ready. Keep the fix age and quality fields if you redact coordinates.
+
+## Stage 3T result
+
+**GNSS and RF passed. Visual screen confirmation is pending.** the local field log contains 40 status lines over 197.255 seconds. All report `ready=1 config=0 rx=0 screen=0 console_drops=0`, and uptime increases throughout the capture.
+
+- Frame counters rose from 2 to 12 and tagged counters from 2 to 10. The ten packet lines report RSSI from −62 to −19 dBm and SNR from −2 to +14 dB.
+- All eight newly tagged packets have fix ages of 158–960 ms, within the 2,500 ms limit. The capture shows fix acquisition, loss, and recovery. Packets 11 and 12 arrived during a no-fix interval and retained their RF metrics without coordinates.
+- The display path returned success throughout the capture. The screen observation fields in the file are blank. A brief description of the visible screen before and after a fix and after reception is still needed to close the checkpoint.

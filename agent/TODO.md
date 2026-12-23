@@ -13,4 +13,4 @@
 8. [ ] On-device user interface.
 9. [ ] Hardware validation and field testing.
 
-Stage 3T awaits the console capture. The Stage 3 status screen does not close the Stage 8 survey interface work.
+Stage 3T GNSS and RF passed. Visual screen confirmation is pending. [Hardware test result](../docs/stage-3-zephyr.md#stage-3t-result)

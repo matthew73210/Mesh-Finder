@@ -10,6 +10,8 @@ Flash the Zephyr/NCS UF2, capture the bootloader observations and serial-console
 
 Flash the Stage 3 UF2 and record startup, screen output, GNSS acquisition, and reception before and after a fix. Paste the result in the local field log. Validate the status screen and verify that each tagged packet has a fresh fix and its own metrics. [Test instructions](../docs/stage-3-zephyr.md#hardware-test)
 
+**Result:** GNSS and RF passed. Display operations reported success, with visual screen confirmation pending. [Stage 3T results](../docs/stage-3-zephyr.md#stage-3t-result)
+
 ## Prototype evidence and later tests
 
 Stages 0 and 1 validated documentation, repository metadata, and source evidence. Stage 2 completed the reference and standalone builds, static receive-only checks, and host mock checks. See the [Stage 2 build record](../docs/stage-2-build.md). For future runs, record the commit, test conditions, results, and failures. For hardware runs, also record the board revision, firmware versions, regional configuration, and radio gain settings.
