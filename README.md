@@ -6,7 +6,7 @@ Planned capabilities include passive packet reception, active discovery and targ
 
 ## Development status
 
-Mesh-Finder's Zephyr/NCS firmware builds a drag-and-drop UF2 for the Heltec T096. Stage 5T passed on-demand MeshCore discovery from iPhone Bluetooth UART and BLE-initiated sleep with USER-button wake. Targeted ping remains open after a command rejection. [Stage 5T results](docs/stage-5-active.md#stage-5t-results) · [Project state](agent/PROJECT_STATE.md)
+Mesh-Finder's Zephyr/NCS firmware builds a drag-and-drop UF2 for the Heltec T096. Stage 5T hardware validated button-triggered discovery, targeted ping, and transmit cooldown. The updated field UI, Bluetooth text ping, and sleep/wake await retesting. [Stage 5T results](docs/stage-5-active.md#stage-5t-results) · [Project state](agent/PROJECT_STATE.md)
 
 ## Build
 

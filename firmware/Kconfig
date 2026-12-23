@@ -7,4 +7,9 @@ config MESH_FINDER_PAIRING_DEBUG
 	help
 	  Trace pairing over USB, including the temporary six-digit passkey.
 
+config MESH_FINDER_MENU_TIMEOUT_S
+	int "Default USER menu inactivity timeout in seconds"
+	range 2 120
+	default 10
+
 source "Kconfig.zephyr"

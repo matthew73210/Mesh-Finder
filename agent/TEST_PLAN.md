@@ -22,9 +22,9 @@ The Stage 4T run reported zero satellites and no fix after 10 minutes outdoors u
 
 ## Stage 5T · Active discovery, targeted ping, and sleep
 
-**Result:** Active discovery and BLE-initiated sleep with USER wake passed. Targeted ping failed during command handling. Passive reception resumed, and the operator reported zero console drops. [Stage 5T results](../docs/stage-5-active.md#stage-5t-results)
+**Partial pass:** Button discovery, deduplication, targeted ping, and transmit cooldown passed. A separate receiver showed the request and response. The most recent capture did not verify Bluetooth text ping or sleep/wake. [Stage 5T results](../docs/stage-5-active.md#stage-5t-results)
 
-For the retest, capture the `nodes` output, exact full-key ping command, `ping_tx`, and a matching `ping_reply` from the known repeater. Repeat discovery and ping through the USER menu and verify the transmit cooldown. Confirm selecting Sleep blanks the display and disconnects BLE, then tap USER and reconnect. [Test instructions](../docs/stage-5-active.md#test-on-the-iphone)
+For the retest, capture the `nodes` output, exact BLE ping command, `ping_tx`, and a matching `ping_reply`. Verify wraparound, inactivity timing and its reset on interaction, automatic return after actions, and the visible cooldown and result feedback. Confirm selecting Sleep blanks the display and disconnects BLE, then tap USER and reconnect. [Test instructions](../docs/stage-5-active.md#test-on-the-iphone)
 
 ## Prototype evidence and later tests
 

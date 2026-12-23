@@ -12,16 +12,18 @@
    - [x] Battery-powered operation and LoRa reception with zero console drops.
    - [x] **Stage 4T — passive discovery on the T096.** Five adverts produced two unique nodes. Node names, deduplication, and the status and Nodes screens passed.
 5. [x] Active discovery, targeted repeater ping, and USER sleep/wake software. [Stage 5 build record](../docs/stage-5-active.md)
-   - [ ] **Stage 5T — hardware validation.** Active discovery and BLE-initiated sleep with USER wake passed. Retest targeted ping, long-press menu actions, BLE reconnect after wake, and the transmit cooldown.
+   - [x] Button-triggered discovery and targeted ping, node deduplication, and cooldown enforcement passed on hardware.
+   - [ ] **Stage 5T — hardware validation.** Retest the field UI, BLE text ping, and sleep/wake with Bluetooth reconnect.
    - [x] Handle full-key ping commands across BLE fragments and surrounding whitespace. Accept a unique short key or name and report distinct validation errors.
    - [x] Add on-screen actions for discovery, targeted ping, and sleep. Use a short USER press to move and a long press to select or confirm.
-   - [ ] Investigate the 55–57 dB RSSI spread among replies associated with one node. Require adequate physical transmitter attribution before using these observations for localisation.
+   - [x] Add wrapping navigation, a configurable inactivity timeout, automatic return after actions, TX countdown, and immediate request feedback. Hardware retest pending.
+   - [ ] Investigate the repeated 50–60 dB RSSI discrepancy before localisation development. Require adequate physical transmitter attribution before using these observations for localisation.
 6. [ ] Persistent measurement storage.
 7. [ ] Mathematical localisation algorithm.
 8. [ ] On-device user interface, including packet detail and satellite information screens.
 9. [ ] Hardware validation and field testing.
 
-Stage 5T remains open for the updated firmware retest. [Test instructions](../docs/stage-5-active.md#test-on-the-iphone)
+Stage 5T remains open for the updated field UI, BLE text ping, and sleep/wake retest. [Test instructions](../docs/stage-5-active.md#test-on-the-iphone)
 
 ## Deferred GNSS regression
 
