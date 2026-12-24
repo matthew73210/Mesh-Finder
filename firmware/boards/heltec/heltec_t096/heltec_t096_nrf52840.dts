@@ -38,7 +38,7 @@
 		fem-ctx-gpios = <&gpio1 9 GPIO_ACTIVE_HIGH>;
 		fem-supply-gpios = <&gpio0 30 GPIO_ACTIVE_HIGH>;
 		gnss-reset-gpios = <&gpio1 14 GPIO_ACTIVE_LOW>;
-		panel-supply-gpios = <&gpio0 26 GPIO_ACTIVE_HIGH>;
+		vext-supply-gpios = <&gpio0 26 GPIO_ACTIVE_HIGH>;
 		battery-divider-gpios = <&gpio1 15 GPIO_ACTIVE_HIGH>;
 		io-channels = <&adc 1>;
 	};
@@ -136,7 +136,8 @@
 &gpio0 {
 	status = "okay";
 
-	panel_supply_enable {
+	/* Vext_3V3 also feeds the GNSS main rail through Q3. */
+	vext_supply_enable {
 		gpio-hog;
 		gpios = <26 GPIO_ACTIVE_HIGH>;
 		output-high;
@@ -182,7 +183,7 @@
 	pinctrl-names = "default", "sleep";
 
 	gnss: gnss {
-		compatible = "gnss-nmea-generic";
+		compatible = "mesh-finder,uc6580";
 	};
 };
 

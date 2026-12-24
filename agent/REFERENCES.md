@@ -31,6 +31,8 @@
 - LoRa transceiver documentation and datasheet links. [Semtech SX1262](https://www.semtech.com/products/wireless-rf/lora-connect/sx1262)
 - GNSS receiver interfaces and electrical specifications. [Unicore UC6580 datasheet](https://en.unicore.com/uploads/file/uc6580-datasheet-en-r1-1.pdf)
 - UC6580 GGA fields and position quality codes. [Unicore UFirebird II protocol specification](https://en.unicore.com/uploads/file/UFirebirdII%20Series%20Protocol%20Specification_EN_R1.5.pdf#page=18)
+- Stage 6.3 UC6580 satellite identifiers, receiver configuration and antenna guidance. [Unicore NMEA identifiers](https://en.unicore.com/uploads/file/UFirebirdII%20Series%20Protocol%20Specification_EN_R1.5.pdf#page=13) · [Unicore CFGSYS](https://en.unicore.com/uploads/file/UFB2%20Protocol/UFBII%20Protocol%20Specification%20EN/Unicore%20Messages/Configuration%20Messages/03-3-7%20CFGSYS.html) · [Heltec T096 product guidance](https://heltec.org/project/t096)
+- Stage 6.3 adapts the UART setup from NCS Zephyr at `d3802faa1ae4b60a4434cd87329bd100164d8a91`, preserves its copyright notices and includes the original Apache-2.0 licence. [Pinned driver](https://github.com/nrfconnect/sdk-zephyr/blob/d3802faa1ae4b60a4434cd87329bd100164d8a91/drivers/gnss/gnss_nmea_generic.c) · [Zephyr licence](../firmware/licenses/Zephyr-LICENSE.txt)
 
 ## Localisation and propagation research
 

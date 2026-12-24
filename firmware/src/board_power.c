@@ -14,7 +14,7 @@ static const struct gpio_dt_spec fem_ctx = GPIO_DT_SPEC_GET(POWER_PINS, fem_ctx_
 static const struct gpio_dt_spec fem_supply = GPIO_DT_SPEC_GET(POWER_PINS, fem_supply_gpios);
 static const struct device *const gnss_power = DEVICE_DT_GET(DT_NODELABEL(gnss_power));
 static const struct gpio_dt_spec gnss_reset = GPIO_DT_SPEC_GET(POWER_PINS, gnss_reset_gpios);
-static const struct gpio_dt_spec panel_supply = GPIO_DT_SPEC_GET(POWER_PINS, panel_supply_gpios);
+static const struct gpio_dt_spec vext_supply = GPIO_DT_SPEC_GET(POWER_PINS, vext_supply_gpios);
 static const struct gpio_dt_spec button = GPIO_DT_SPEC_GET(DT_ALIAS(sw0), gpios);
 static const struct gpio_dt_spec radio_reset = GPIO_DT_SPEC_GET(DT_ALIAS(lora0), reset_gpios);
 static const struct gpio_dt_spec battery_divider =
@@ -103,22 +103,22 @@ int board_arm_wake(void)
 	return gpio_pin_interrupt_configure_dt(&button, GPIO_INT_LEVEL_ACTIVE);
 }
 
-int board_park_rf_display(void)
+int board_park_radio(void)
 {
 	const int radio = gpio_pin_configure_dt(&radio_reset, GPIO_OUTPUT_ACTIVE);
 	const int fem = gpio_pin_set_dt(&fem_supply, 0);
-	const int panel = gpio_pin_set_dt(&panel_supply, 0);
 
-	return radio != 0 ? radio : (fem != 0 ? fem : panel);
+	return radio != 0 ? radio : fem;
 }
 
 void board_power_off(void)
 {
 	gpio_pin_set_dt(&battery_divider, 0);
-	board_park_rf_display();
+	board_park_radio();
 	gpio_pin_set_dt(&gnss_reset, 1);
 	if (device_is_ready(gnss_power)) {
 		regulator_disable(gnss_power);
 	}
+	gpio_pin_set_dt(&vext_supply, 0);
 	sys_poweroff();
 }

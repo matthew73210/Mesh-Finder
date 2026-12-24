@@ -23,9 +23,10 @@
    - [x] Make the main pages wrap and add measured battery voltage to the screen header.
    - [x] Verify storage initialization and history readback covering two boot IDs on the T096.
    - [x] Add a consolidated `data` export with GPS-tagged and RF-only measurements.
-   - [ ] Verify a complete `data` export on physical USB and Bluetooth.
+   - [x] Verify a complete USB `data` export and saved fix rows on the T096. Bluetooth export retest remains open.
    - [ ] **Stage 6T — retest the picker, tracker cadence, page rotation, battery voltage, and paired USB/BLE history across sleep and reboot.**
-   - [ ] **Stage 6.2 — diagnose GNSS fix acquisition and verify a GPS-tagged history record on the T096.** [GNSS investigation](../docs/stage-6-gnss.md)
+   - [x] **Stage 6.2 results recorded.** Saved fixes passed USB readback. Intermittent acquisition carries into Stage 6.3. [GNSS investigation](../docs/stage-6-gnss.md)
+   - [ ] **Stage 6.3 — verify UC6580 constellation settings, repeatable GNSS acquisition and retention.** [GNSS review and test](../docs/stage-6.3-gnss.md)
 7. [ ] Mathematical localisation algorithm.
 8. [ ] On-device user interface, including packet detail and satellite information screens.
 9. [ ] Hardware validation and field testing.
@@ -36,7 +37,7 @@ Stage 5 is closed. Stage 6T is partially validated. [Test instructions](../docs/
 
 ## Stage 6.2 · GNSS fix acquisition
 
-Stage 4T reported continuous GNSS updates, zero satellites, and no fix after 10 minutes outdoors under clear skies. Stage 3 previously reported up to 12 satellites. Stage 6T confirmed continued no-fix with visible satellites. Compare controlled captures before changing receiver settings. [Source investigation](../docs/stage-6-gnss.md)
+Stage 4T reported continuous GNSS updates, zero satellites, and no fix after 10 minutes outdoors under clear skies. Stage 3 previously reported up to 12 satellites. Stage 6T confirmed continued no-fix with visible satellites. [Source investigation](../docs/stage-6-gnss.md)
 
 - [x] Compare Mesh-Finder GNSS source with pinned MeshCore, ZephCore, and the Heltec schematic.
 - [x] Document what the UC6580 searches for, how it can reuse orbital data, and how the T096 powers the backup pin.
@@ -45,14 +46,19 @@ Stage 4T reported continuous GNSS updates, zero satellites, and no fix after 10 
 - [x] Build a USB-only diagnostic image that parks the other board subsystems before releasing GNSS reset.
 - [x] Compare the ZephCore patch and board startup with the compiled Mesh-Finder image and adopt the T096 DC/DC settings.
 - [x] Confirm a physical fix on the DC/DC build. First fix was 129.018 seconds and the device counted 11 tagged packets.
-- [ ] Verify stable fix retention and inspect the saved fix rows from those packets.
-- [ ] Compare GNSS acquisition with ZephCore DC/DC settings against the earlier full build under matched conditions.
-- [ ] Compare the USB-only diagnostic against the reference startup image in matched conditions.
+- [x] Match all 11 stored fix IDs to packet IDs in the USB export.
+- [x] Identify the shared Vext rail on the schematic and move the GNSS comparison into Stage 6.3.
+
+## Stage 6.3 · UC6580 configuration and acquisition
+
+- [x] Audit ZephCore and MeshCore startup, lifetime of displayed positions, and configuration commands against Heltec and Unicore sources.
+- [x] Leave Vext on in the corrected quiet build. Blank the panel and backlight and park the LoRa hardware separately.
+- [x] Add receiver identity and mask queries, documented L1/L5 setup, readback, and raw NMEA diagnostics. Preserve optional receiver-specific settings.
+- [x] Parse UC6580 satellite and signal IDs, including NavIC and SBAS reports, and make live fix status independent of stale GGA counters.
+- [ ] Inspect `gnss_config` readback on the T096 and compare live fix behavior with the working ZephCore build.
+- [ ] Verify stable fix retention and at least one newly saved fix row on the Stage 6.3 build.
 - [ ] Compare verified cold starts and immediate restarts with a working reference.
 - [ ] Read the enabled constellation and frequency mask and capture any ephemeris diagnostics.
 - [ ] Obtain paired raw NMEA runs and isolate power-up timing or RF variables.
 - [ ] Compare GNSS performance on the same hardware with BLE enabled and disabled.
 - [ ] Investigate potential RF interference, power supply noise, and firmware resource conflicts.
-- [x] Expose satellite counts for satellites visible and satellites used in the fix.
-- [x] Report each satellite's constellation, PRN, C/N0, elevation, and azimuth where the receiver supports those fields.
-- [x] Report GNSS fix type, HDOP, and time to first fix.

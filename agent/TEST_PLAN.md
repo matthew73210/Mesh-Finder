@@ -40,7 +40,11 @@ Compare Mesh-Finder and a working reference on the same T096 in the same orienta
 
 For the reference startup UF2, confirm `gnss_start profile=zephcore-fixed-rail rc=0 uart_ready=1` both at boot and after USER wake. Check that `gps` updates advance and record the time to the first valid fix.
 
-The reference startup capture verified the rail/reset startup and advancing GNSS updates. Acquisition failed in that run. Use the USB-only comparison build with the same power, orientation, location and restart conditions. Require `park_rc=0` and compare the satellite signal strengths and fix result. For the DC/DC build, the field capture confirmed acquisition after 129.018 seconds and counted 11 tagged packets. Repeat under matched conditions to assess retention. Send `data` over USB and Bluetooth and compare record counts, matching `history_fix` rows, and RF-only rows. Wait for `data_end status=ok` before comparing exports. [Comparison procedure](../docs/stage-6-gnss.md#usb-only-comparison-build)
+The final Stage 6.2 USB export returned 82 of 82 records and matched all 11 historical fixes. The later walk recorded no new tags. The Stage 6.2 USB-only image is superseded because its display supply switch also cut the GNSS main rail.
+
+## Stage 6.3 · UC6580 constellation and acquisition test
+
+Flash the Stage 6.3 field build. Compare screen-up on the same board with the working ZephCore version under matched power and sky. Capture `gnss`, `gps`, and `gnss raw` after startup and at first fix or ten minutes. Verify the receiver's actual mask readback and inspect blank C/N₀, raw GGA quality, RMC status, and GSA before assigning a cause. Confirm a fresh fix and a matching new history row. [Procedure](../docs/stage-6.3-gnss.md#what-to-collect-on-the-t096)
 
 ## Prototype evidence and later tests
 

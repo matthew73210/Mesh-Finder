@@ -76,3 +76,7 @@ Authenticated Bluetooth UART commands start bounded transactions from the main l
 ## Zephyr Stage 6 history
 
 The LoRa callback queues each packet's observation and any candidate advert or active response together. The main loop classifies that evidence and writes a single checksummed record per observation to an application-owned FCB partition. Bluetooth and read-only USB serial clients page by record ID. The GPS screens read the existing fix stream and a recent NMEA GSV satellite snapshot. The field UI draws directly to the ST7735 in RGB565. The repeater menu saves full keys for stable selection and confirms the target before sending. [Stage 6 field menu and storage](../docs/stage-6-history.md)
+
+## Stage 6.3 UC6580 receiver support
+
+The T096 receiver adapter reuses the NCS UART modem backend, modem chat framing, GNSS publication and NMEA conversions. It owns the Unicore constellation query, one bounded configuration attempt and post-restart readback. The app records checksum-valid GGA and RMC and publishes GGA location with matching RMC metadata when available. The GSV cache retains per-signal readings and exposes missing numeric fields. During GNSS acquisition Vext stays on, including when display updates and backlight are disabled in the quiet comparison build. [Stage 6.3 review](../docs/stage-6.3-gnss.md)

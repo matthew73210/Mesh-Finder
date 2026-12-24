@@ -9,7 +9,7 @@ Tap **USER** to cycle through Nodes, RF/GNSS, **GPS**, **GPS position**, **GPS m
 - **Satellites** shows constellation, PRN, C/N₀, elevation, azimuth, and tracking status from recent GSV reports. The receiver can report satellites in view while still searching for a fix. When no recent satellite list is available, the screen shows **No recent GSV**.
 - **Packets** shows the current boot's received packet count, saved history count, and the most recent packet's size, RSSI, SNR, and GPS tag status.
 
-The GPS pages report the existing receiver's output. A fix is still required to tag an observation with position. Stage 6.2 tracks the acquisition issue and compares the current build with the working reference firmware. [Stage 6.2 GNSS investigation](stage-6-gnss.md)
+The GPS pages report the existing receiver's output. A fix is still required to tag an observation with position. Stage 6.3 tracks the acquisition issue and compares the current build with the working reference firmware. [Stage 6.3 GNSS investigation](stage-6.3-gnss.md)
 
 ## Field menu
 
@@ -38,6 +38,7 @@ After a walk, connect the running T096 with a data-capable USB cable and open it
 | --- | --- |
 | `data` | One export containing the current GPS status, available position, battery voltage, storage status, satellite and node lists, and all retained packet measurements. |
 | `gps` | Fix state, fix age, TTFF, satellite counts, HDOP, navigation data when valid, and RX, tagged, and stored counts. |
+| `gnss`, `gnss raw` | Stage 6.3 receiver identity, active signal mask, sentence counters and a bounded raw NMEA snapshot. `gnss recheck` requests a fresh read of the active mask. |
 | `satellites` | Up to eight visible-satellite entries. If `satellites_end` reports more, send `satellites <next>`. Entries can change between pages as the receiver publishes new reports. |
 | `history` | First eight retained measurement records, oldest first. Send `history <after>` with the cursor in `history_end` for the next page. A response with `count=0` is the end of the current log. |
 

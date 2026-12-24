@@ -3,81 +3,174 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/util.h>
 
+#include "gnss_parse.h"
+
+static const char *const talkers[SATELLITE_TALKERS] = {"GP", "GL", "GA", "GB", "GQ", "GI"};
 static struct k_spinlock satellite_lock;
 static struct {
-	struct gnss_satellite sat;
-	int64_t seen_ms;
+	struct satellite_signal row;
+	uint32_t seen_ms;
 } recent[SATELLITE_CAPACITY];
-static size_t count;
 
-static bool fresh(int64_t now, int64_t seen)
+int satellite_talker(const char *nmea_header)
 {
-	return now - seen <= 15000;
-}
-
-static void receive_satellites(const struct device *dev, const struct gnss_satellite *list,
-			       uint16_t size)
-{
-	ARG_UNUSED(dev);
-	const int64_t now = k_uptime_get();
-	gnss_systems_t systems = 0;
-
-	for (size_t i = 0; i < size; ++i) {
-		systems |= list[i].system;
-	}
-	k_spinlock_key_t lock = k_spin_lock(&satellite_lock);
-	size_t retained = 0;
-
-	/* The generic driver publishes a GSV group at a time. Keep other groups. */
-	for (size_t i = 0; i < count; ++i) {
-		if (!(recent[i].sat.system & systems) && fresh(now, recent[i].seen_ms)) {
-			recent[retained++] = recent[i];
+	for (int i = 0; i < SATELLITE_TALKERS; ++i) {
+		if (nmea_header[1] == talkers[i][0] && nmea_header[2] == talkers[i][1]) {
+			return i;
 		}
 	}
-	const size_t added = MIN(size, ARRAY_SIZE(recent) - retained);
-
-	for (size_t i = 0; i < added; ++i) {
-		recent[retained + i].sat = list[i];
-		recent[retained + i].seen_ms = now;
+	/* Some receivers use BD for BeiDou and QZ for QZSS. */
+	if (nmea_header[1] == 'B' && nmea_header[2] == 'D') {
+		return SAT_BDS;
 	}
-	count = retained + added;
-	k_spin_unlock(&satellite_lock, lock);
+	if (nmea_header[1] == 'Q' && nmea_header[2] == 'Z') {
+		return SAT_QZSS;
+	}
+	return -1;
 }
 
-GNSS_DT_SATELLITES_CALLBACK_DEFINE(DT_ALIAS(survey_gnss), receive_satellites);
-
-size_t satellites_snapshot(struct gnss_satellite rows[SATELLITE_CAPACITY])
+const char *satellite_talker_name(uint8_t talker)
 {
-	const int64_t now = k_uptime_get();
-	k_spinlock_key_t lock = k_spin_lock(&satellite_lock);
-	size_t copied = 0;
+	return talkers[talker];
+}
 
-	for (size_t i = 0; i < count; ++i) {
-		if (fresh(now, recent[i].seen_ms)) {
-			rows[copied++] = recent[i].sat;
+const char *satellite_system(enum satellite_constellation system)
+{
+	static const char *const names[] = {"GPS", "GLO", "GAL", "BDS", "QZSS", "NavIC", "SBAS"};
+
+	return names[system];
+}
+
+static enum satellite_constellation system_for_id(uint8_t talker, uint8_t id)
+{
+	/* Unicore NMEA satellite identifiers, including talker-specific SBAS ranges. */
+	static const uint8_t sbas_first[] = {33, 33, 37, 65, 33, 33};
+	static const uint8_t sbas_last[] = {64, 64, 64, 79, 64, 64};
+
+	if ((id >= sbas_first[talker] && id <= sbas_last[talker]) ||
+	    (talker == SAT_GPS && id >= 120 && id <= 158)) {
+		return SAT_SBAS;
+	}
+	return talker;
+}
+
+static int32_t read_unsigned(const char *field, uint8_t base, int32_t max, int32_t missing)
+{
+	int32_t value;
+
+	if (field[0] == '\0') {
+		return missing;
+	}
+	const char *digits = base == 16 ? "0123456789abcdefABCDEF" : "0123456789";
+	const size_t length = strspn(field, digits);
+
+	return length <= 3 && field[length] == '\0' &&
+		gnss_parse_atoi(field, base, &value) == 0 && value <= max ?
+		value : -1;
+}
+
+static bool fresh(size_t i, uint32_t now)
+{
+	return recent[i].row.id != 0 && now - recent[i].seen_ms <= 15000;
+}
+
+static void record_signal(const struct satellite_signal *row, uint32_t now)
+{
+	size_t oldest = 0;
+
+	for (size_t i = 0; i < ARRAY_SIZE(recent); ++i) {
+		const struct satellite_signal *existing = &recent[i].row;
+
+		if (existing->talker == row->talker && existing->id == row->id &&
+		    existing->signal == row->signal) {
+			oldest = i;
+			break;
+		}
+		if (fresh(oldest, now) &&
+		    (!fresh(i, now) || now - recent[i].seen_ms > now - recent[oldest].seen_ms)) {
+			oldest = i;
 		}
 	}
-	k_spin_unlock(&satellite_lock, lock);
-	return copied;
+	recent[oldest].row = *row;
+	recent[oldest].seen_ms = now;
 }
 
-const char *satellite_system(enum gnss_system system)
+bool satellites_record_gsv(const char *const *fields, size_t count)
 {
-	switch (system) {
-	case GNSS_SYSTEM_GPS: return "GPS";
-	case GNSS_SYSTEM_GLONASS: return "GLO";
-	case GNSS_SYSTEM_GALILEO: return "GAL";
-	case GNSS_SYSTEM_BEIDOU: return "BDS";
-	case GNSS_SYSTEM_QZSS: return "QZSS";
-	case GNSS_SYSTEM_IRNSS: return "IRN";
-	case GNSS_SYSTEM_SBAS: return "SBAS";
-	case GNSS_SYSTEM_IMES: return "IMES";
-	case GNSS_SYSTEM_GPS_L5: return "GPS L5";
-	case GNSS_SYSTEM_GALILEO_L5: return "GAL L5";
-	case GNSS_SYSTEM_QZSS_L5: return "QZSS L5";
-	case GNSS_SYSTEM_BEIDOU_B1C: return "BDS B1C";
-	case GNSS_SYSTEM_BEIDOU_B2A: return "BDS B2A";
-	case GNSS_SYSTEM_QZSS_L1S: return "QZSS L1S";
-	default: return "?";
+	const int talker = satellite_talker(fields[0]);
+
+	if (talker < 0 || count < 4 || count > 21 ||
+	    (count - 4) % 4 > 1) {
+		return false;
 	}
+	const int signal = (count - 4) % 4 == 1 ?
+		read_unsigned(fields[count - 1], 16, 0xF, SATELLITE_SIGNAL_UNKNOWN) :
+		SATELLITE_SIGNAL_UNKNOWN;
+
+	if (signal < 0) {
+		return false;
+	}
+	struct satellite_signal rows[4];
+	size_t row_count = 0;
+
+	for (size_t i = 4; i + 3 < count; i += 4) {
+		const int id = read_unsigned(fields[i], 10, UINT8_MAX, 0);
+		const int elevation = read_unsigned(fields[i + 1], 10, 90, SATELLITE_ELEVATION_UNKNOWN);
+		const int azimuth = read_unsigned(fields[i + 2], 10, 359, SATELLITE_AZIMUTH_UNKNOWN);
+		const int cn0 = read_unsigned(fields[i + 3], 10, 99, SATELLITE_CN0_UNKNOWN);
+
+		if (id <= 0 || elevation < 0 || azimuth < 0 || cn0 < 0) {
+			continue;
+		}
+		rows[row_count++] = (struct satellite_signal){
+			.talker = talker, .system = system_for_id(talker, id), .id = id,
+			.signal = signal, .elevation = elevation, .azimuth = azimuth, .cn0 = cn0,
+		};
+	}
+	const uint32_t now = k_uptime_get_32();
+	k_spinlock_key_t key = k_spin_lock(&satellite_lock);
+
+	for (size_t i = 0; i < row_count; ++i) {
+		record_signal(&rows[i], now);
+	}
+	k_spin_unlock(&satellite_lock, key);
+	return true;
+}
+
+size_t satellites_snapshot(struct satellite_signal rows[SATELLITE_CAPACITY],
+			   struct satellite_summary *summary)
+{
+	const uint32_t now = k_uptime_get_32();
+	uint8_t seen[SATELLITE_TALKERS][32] = {0};
+	struct satellite_summary current = {0};
+	size_t signals = 0;
+	k_spinlock_key_t key = k_spin_lock(&satellite_lock);
+
+	for (size_t i = 0; i < ARRAY_SIZE(recent); ++i) {
+		if (!fresh(i, now)) {
+			continue;
+		}
+		const struct satellite_signal *row = &recent[i].row;
+
+		if (rows != NULL) {
+			rows[signals] = *row;
+		}
+		signals++;
+		if (summary != NULL) {
+			uint8_t *bucket = &seen[row->talker][row->id / 8];
+			const uint8_t bit = BIT(row->id % 8);
+
+			current.visible += (*bucket & bit) == 0;
+			*bucket |= bit;
+			if (row->cn0 != SATELLITE_CN0_UNKNOWN) {
+				current.measured_signals++;
+				current.peak_cn0 = MAX(current.peak_cn0, row->cn0);
+			}
+		}
+	}
+	k_spin_unlock(&satellite_lock, key);
+	if (summary != NULL) {
+		*summary = current;
+	}
+	return signals;
 }
