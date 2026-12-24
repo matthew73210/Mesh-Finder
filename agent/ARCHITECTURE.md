@@ -75,4 +75,4 @@ Authenticated Bluetooth UART commands start bounded transactions from the main l
 
 ## Zephyr Stage 6 history
 
-The LoRa callback queues each packet's observation and any candidate advert or active response together. The main loop classifies that evidence and writes a single checksummed record per observation to an application-owned FCB partition. Bluetooth clients page by record ID. The GPS screens read the existing fix stream and a recent NMEA GSV satellite snapshot. [Stage 6 history and GPS pages](../docs/stage-6-history.md)
+The LoRa callback queues each packet's observation and any candidate advert or active response together. The main loop classifies that evidence and writes a single checksummed record per observation to an application-owned FCB partition. Bluetooth and read-only USB serial clients page by record ID. The GPS screens read the existing fix stream and a recent NMEA GSV satellite snapshot. The field UI draws directly to the ST7735 in RGB565. The repeater menu saves full keys for stable selection and confirms the target before sending. [Stage 6 field menu and storage](../docs/stage-6-history.md)

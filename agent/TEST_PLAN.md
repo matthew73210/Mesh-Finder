@@ -30,7 +30,7 @@ The operator confirmed the action-page rotation and hold prompt work and closed 
 
 ## Stage 6T · GPS detail and persistent measurement history
 
-Check the GPS, satellite, and packet pages on the T096 and capture their UART output. Compare the same committed record IDs and metrics across sleep/wake or reboot. Check that new samples continue the ID sequence with a new boot ID, and exercise an additional history page. Record GPS-tagged samples if the receiver obtains a fix. Stage 6T hardware results are pending. [Stage 6T procedure](../docs/stage-6-history.md#stage-6t-test)
+Check the color repeater picker with several targets. Verify readable highlights, matching keys, cancel, and confirmation. Check the GPS, satellite, and packet pages. Compare committed record IDs and metrics over Bluetooth and USB serial before and after sleep/wake or reboot. Check cursor pagination and record GPS-tagged samples if the receiver obtains a fix. Stage 6T hardware results are pending. [Stage 6T procedure](../docs/stage-6-history.md#stage-6t-test)
 
 ## Prototype evidence and later tests
 

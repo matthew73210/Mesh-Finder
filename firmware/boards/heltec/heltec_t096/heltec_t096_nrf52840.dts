@@ -20,7 +20,7 @@
 		zephyr,flash = &flash0;
 		zephyr,code-partition = &code_partition;
 		zephyr,console = &cdc_acm_uart;
-		zephyr,display = &mono_tft;
+		zephyr,display = &tft;
 		zephyr,bt-hci = &bt_hci_controller;
 	};
 
@@ -64,17 +64,6 @@
 	};
 
 	/*
-	 * Monochrome wrapper around the ST7735S-compatible TFT.
-	 * Reports PIXEL_FORMAT_MONO01 to CFB and converts rows to RGB565.
-	 */
-	mono_tft: mono-tft {
-		compatible = "zephcore,mono-tft";
-		tft-dev = <&tft>;
-		width = <160>;
-		height = <80>;
-	};
-
-	/*
 	 * MIPI-DBI SPI bus for the ST7735S 0.96" 160x80 TFT.
 	 * T096 schematic nets:
 	 * - RS    -> P0.15, data/command
@@ -99,9 +88,7 @@
 			reg = <0>;
 			width = <160>;
 			height = <80>;
-			/* No inversion-on: the mono_tft wrapper writes 0xFFFF for a lit
-			 * pixel and 0x0000 for background, so INV_ON paints a light
-			 * background with dark text.  The UI is drawn light-on-dark. */
+			/* Keep the proven panel polarity and orientation. */
 			x-offset = <0>;
 			y-offset = <24>;
 			madctl = <0xa8>;
@@ -222,6 +209,7 @@ zephyr_udc0: &usbd {
 
 	cdc_acm_uart: cdc-acm-uart {
 		compatible = "zephyr,cdc-acm-uart";
+		tx-fifo-size = <8192>;
 	};
 };
 
