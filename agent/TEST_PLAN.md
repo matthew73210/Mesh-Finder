@@ -18,7 +18,7 @@ Flash the Stage 3 UF2 and record startup, screen output, GNSS acquisition, and r
 
 Capture a known node's first advert and a repeat. Verify that the name appears on the Nodes page, the repeat leaves the node count unchanged, and the USER button switches between Nodes and RF/GNSS status. If a relay is available, check the forwarded route marker. Record the paired packet and advert lines alongside the screen observations. [Test instructions](../docs/stage-4-discovery.md#hardware-test)
 
-The Stage 4T run reported zero satellites and no fix after 10 minutes outdoors under clear skies despite continuous GNSS updates. The amended run could not validate position tagging. The GNSS investigation is tracked under Stage 6T. [GNSS follow-up](TODO.md#deferred-gnss-regression)
+The Stage 4T run reported zero satellites and no fix after 10 minutes outdoors under clear skies despite continuous GNSS updates. The amended run could not validate position tagging. The GNSS investigation is tracked under Stage 6.2. [GNSS follow-up](../docs/stage-6-gnss.md)
 
 ## Stage 5T · Active discovery, targeted ping, and sleep
 
@@ -32,7 +32,11 @@ The operator confirmed the action-page rotation and hold prompt work and closed 
 
 Check the color repeater picker with several targets. Verify readable highlights, matching keys, cancel, and confirmation. Check the GPS, satellite, and packet pages. Compare committed record IDs and metrics over Bluetooth and USB serial before and after sleep/wake or reboot. Check cursor pagination and record GPS-tagged samples if the receiver obtains a fix. The status, GPS, satellite, packet and Actions displays, radio reception, storage initialization, and history covering two boot IDs passed. GNSS did not acquire a fix. Repeat the controlled capture for the remaining acceptance checks. [Stage 6T procedure](../docs/stage-6-history.md#stage-6t-test)
 
-Run the tracker against one known repeater. Compare the countdown with the console transmit timestamps, verify that tracking uses the same full key and sends about every 10 seconds on a quiet channel, and find the matched replies in history. Stop during a countdown and confirm no further pings. Verify tracking is off after sleep and wake. Tap through every main page and confirm the last wraps to Nodes. Compare the header voltage and console millivolts with a meter at the battery connector. [GNSS controlled test](../docs/stage-6-gnss.md#controlled-hardware-comparisons-required)
+Run the tracker against one known repeater. Compare the countdown with the console transmit timestamps, verify that tracking uses the same full key and sends about every 10 seconds on a quiet channel, and find the matched replies in history. Stop during a countdown and confirm no further pings. Verify tracking is off after sleep and wake. Tap through every main page and confirm the last wraps to Nodes. Compare the header voltage and console millivolts with a meter at the battery connector.
+
+## Stage 6.2 · GNSS fix acquisition
+
+Compare Mesh-Finder and a working reference on the same T096 in the same orientation. Compare cold-start and immediate-restart runs separately and record raw NMEA, fix time, satellites used, and C/N₀. Confirm any proposed fix with repeat acquisitions and a newly tagged history record. [Stage 6.2 controlled tests](../docs/stage-6-gnss.md#controlled-hardware-comparisons-required)
 
 ## Prototype evidence and later tests
 

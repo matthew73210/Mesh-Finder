@@ -1,6 +1,23 @@
-# Stage 6T · GNSS investigation
+# Stage 6.2 · Diagnose GNSS fix acquisition
 
 The same T096 reportedly acquires a fix under MeshCore and ZephCore. The Stage 6T outdoor run showed 10–16 visible satellites, zero used, fix status and quality 0, and no HDOP or TTFF. The later console capture showed another no-fix run with five visible entries, all with blank C/N₀ as represented by `tracked=0`, and 39 to 65 navigation updates. The earlier Stage 3 capture did acquire a fix with up to 12 satellites and recorded intermittent fix loss. These results establish a working GNSS data path and a repeatable acquisition symptom to investigate. The root cause remains open.
+
+## What the receiver remembers and searches for
+
+The UC6580 searches for satellite signals on its enabled constellations and frequencies. A cold start can work from broadcasts alone. When the receiver has usable approximate time, position and orbital data, it can predict which satellites to look for first. The almanac gives rough orbits for the constellation. Ephemeris gives the precise orbit of an individual satellite and needs to be current for positioning. The receiver chooses which measurements to use in the fix. Mesh-Finder sends no satellite list or orbital data to the chip. Its 15-second in-memory GSV cache is for the display and console. [Mesh-Finder satellite cache](../firmware/src/satellites.c) · [Unicore receiver protocol, satellite system configuration and reset](https://en.unicore.com/uploads/file/UFirebirdII%20Series%20Protocol%20Specification_EN_R1.5.pdf#page=40)
+
+The T096 V0.2 schematic shows the UC6580's `V_BACK` pin fed from `VDD_3V3` through D6, separately from the switched `VGNSS_3V3` rail. The chip supports backup operation. Turning the GNSS rail off therefore does not establish that the receiver had a cold start. Measure `V_BACK` during reboot, System OFF and full power removal on the test unit. The captures do not show whether usable time or orbital data survived any of those transitions. [Heltec V0.2 schematic](https://resource.heltec.cn/download/Mesh_Node_T096/Schematic/Mesh_Node_T096_V0.2.pdf) · [Unicore power management](https://de.unicore.com/uploads/file/uc6580-datasheet%20html/_book/chip%20structure/03-2%20power%20management.html)
+
+The GSV visible count can include entries with blank signal strength. Stage 6T's five entries with blank C/N₀ provide no evidence that those signals were locked or that their ephemerides were usable. Read the enabled constellation and frequency mask with Unicore's no-argument `CFGSYS` query during a controlled UART session. Capture any receiver TXT messages about unavailable ephemeris alongside GGA, GSA, GSV and RMC. [Unicore CFGSYS](https://en.unicore.com/uploads/file/UFirebirdII%20Series%20Protocol%20Specification_EN_R1.5.pdf#page=55) · [Unicore ephemeris diagnostics](https://en.unicore.com/uploads/file/UFirebirdII%20Series%20Protocol%20Specification_EN_R1.5.pdf#page=100)
+
+## Candidate causes, in test order
+
+| Candidate | Why it is plausible | What would distinguish it |
+| --- | --- | --- |
+| Weak reception, orientation or firmware-related RF/power noise | The reported fix loss followed rotation. Later captures show weak or blank signal values. One no-fix run had no connected BLE client or received LoRa traffic. BLE could still have been advertising, and the display was active. | Compare C/N₀ and fix time in a fixed orientation under the reference and Mesh-Finder. With Mesh-Finder, change one radio or display activity at a time. |
+| Power/reset timing or retained startup state | ZephCore has a documented startup delay and reset pulse. A retained hot start in one comparison run could make its first fix appear faster. A cold receiver can take longer to collect ephemeris, particularly when signals are weak. | Compare confirmed cold starts and immediate restarts separately. Capture the GNSS rail, backup rail and reset levels during bring-up. |
+| Enabled constellation or band differs | GSV output contains entries from multiple constellations. It does not report the complete enabled band mask. | Compare read-only `CFGSYS` responses after each firmware's normal startup. |
+| UART loss or reporting artifact | GGA/RMC updates advance. Unavailable GSV fields can appear as zero, and valid GSV entries do not establish that GSA selected any satellites. | Compare raw receiver UART with the app output. If raw GGA/RMC reports a valid fix while the app shows no-fix, replay that capture against the pinned parser. |
 
 ## Verified source comparison
 
@@ -17,8 +34,8 @@ Sources: [Heltec T096 V0.2 schematic](https://resource.heltec.cn/download/Mesh_N
 
 ## Controlled hardware comparisons required
 
-1. On the same T096, fix its orientation and use identical open-sky and power conditions. Compare equal-length runs of Mesh-Finder and one working reference after power-off. Record acquisition time, GGA/RMC validity, satellite counts and per-satellite C/N₀. Capture raw GGA, GSA, GSV and RMC from the GNSS UART if a logic analyzer is available.
+1. On the same T096, fix its orientation and use identical open-sky and power conditions. Compare equal-length runs of Mesh-Finder and one working reference. Run a confirmed cold start and an immediate restart for each. Record the start condition, acquisition time, GGA/RMC validity, satellites used, and per-satellite C/N₀. Capture raw GGA, GSA, GSV, RMC and any TXT diagnostics from the GNSS UART if a logic analyzer is available.
 2. With the setup held constant, compare Mesh-Finder with BLE radio fully disabled, with advertising only, and with an active session. Use an instrumented build for the disabled run, since disconnecting alone leaves advertising active. Isolate backlight and TFT refresh, then LoRa TX and power source, changing one variable per run.
-3. If the behavior correlates with power-up, measure the GNSS rail, reset and antenna supply on both firmware builds. Test the reference reset timing as a controlled change. If raw NMEA contains a fix that Mesh-Finder misses, replay those sentences against the pinned parser before changing receiver settings.
+3. If the behavior correlates with power-up, measure the GNSS rail, backup rail, reset and antenna supply on both firmware builds. Test the reference reset timing as a controlled change. Compare the read-only constellation masks. If raw NMEA contains a fix that Mesh-Finder misses, replay those sentences against the pinned parser before changing receiver settings.
 
-The corrective UF2 leaves GNSS startup and receiver commands as they were. A physical comparison is required before identifying a cause or claiming a fix.
+Close Stage 6.2 after a controlled comparison identifies the cause and the T096 repeatedly acquires a valid fix under the same conditions as the working reference. Capture a new GPS-tagged packet with its matching `history_fix` record. The current UF2 is the comparison baseline.

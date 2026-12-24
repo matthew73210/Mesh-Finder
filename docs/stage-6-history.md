@@ -9,7 +9,7 @@ Tap **USER** to cycle through Nodes, RF/GNSS, **GPS**, **GPS position**, **GPS m
 - **Satellites** shows constellation, PRN, C/N₀, elevation, azimuth, and tracking status from recent GSV reports. The receiver can report satellites in view while still searching for a fix. When no recent satellite list is available, the screen shows **No recent GSV**.
 - **Packets** shows the current boot's received packet count, saved history count, and the most recent packet's size, RSSI, SNR, and GPS tag status.
 
-The GPS pages report the existing receiver's output. A fix is still required to tag an observation with position. The Stage 6T investigation compares the current build with the working reference firmware. [GNSS investigation](stage-6-gnss.md)
+The GPS pages report the existing receiver's output. A fix is still required to tag an observation with position. Stage 6.2 tracks the acquisition issue and compares the current build with the working reference firmware. [Stage 6.2 GNSS investigation](stage-6-gnss.md)
 
 ## Field menu
 

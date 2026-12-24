@@ -23,6 +23,7 @@
    - [x] Make the main pages wrap and add measured battery voltage to the screen header.
    - [x] Verify storage initialization and history readback covering two boot IDs on the T096.
    - [ ] **Stage 6T — retest the picker, tracker cadence, page rotation, battery voltage, and paired USB/BLE history across sleep and reboot.**
+   - [ ] **Stage 6.2 — diagnose GNSS fix acquisition and verify a GPS-tagged history record on the T096.** [GNSS investigation](../docs/stage-6-gnss.md)
 7. [ ] Mathematical localisation algorithm.
 8. [ ] On-device user interface, including packet detail and satellite information screens.
 9. [ ] Hardware validation and field testing.
@@ -31,11 +32,14 @@ Stage 5 is closed. Stage 6T is partially validated. [Test instructions](../docs/
 
 <a id="deferred-gnss-regression"></a>
 
-## GNSS regression
+## Stage 6.2 · GNSS fix acquisition
 
 Stage 4T reported continuous GNSS updates, zero satellites, and no fix after 10 minutes outdoors under clear skies. Stage 3 previously reported up to 12 satellites. Stage 6T confirmed continued no-fix with visible satellites. Compare controlled captures before changing receiver settings. [Source investigation](../docs/stage-6-gnss.md)
 
 - [x] Compare Mesh-Finder GNSS source with pinned MeshCore, ZephCore, and the Heltec schematic.
+- [x] Document what the UC6580 searches for, how it can reuse orbital data, and how the T096 powers the backup pin.
+- [ ] Compare verified cold starts and immediate restarts with a working reference.
+- [ ] Read the enabled constellation and frequency mask and capture any ephemeris diagnostics.
 - [ ] Obtain paired raw NMEA runs and isolate power-up timing or RF variables.
 - [ ] Compare GNSS performance on the same hardware with BLE enabled and disabled.
 - [ ] Investigate potential RF interference, power supply noise, and firmware resource conflicts.
