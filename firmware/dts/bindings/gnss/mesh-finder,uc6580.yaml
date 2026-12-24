@@ -1,5 +1,0 @@
-description: Unicore UC6580 GNSS receiver on the Mesh-Finder T096
-
-compatible: "mesh-finder,uc6580"
-
-include: uart-device.yaml

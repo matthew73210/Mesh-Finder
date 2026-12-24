@@ -23,7 +23,6 @@
 #include "board_power.h"
 #include "history.h"
 #include "satellites.h"
-#include "uc6580.h"
 #include "field_display.h"
 #include "tracker_position.h"
 
@@ -175,7 +174,7 @@ static void receive_fix(const struct device *dev, const struct gnss_data *data)
 	ARG_UNUSED(dev);
 
 	const struct survey_fix fix = {
-		.acquired_ms = uc6580_fix_ingress_ms(),
+		.acquired_ms = k_uptime_get(),
 		.latitude_ndeg = data->nav_data.latitude,
 		.longitude_ndeg = data->nav_data.longitude,
 		.utc_ms_of_day = (data->utc.hour * 60U + data->utc.minute) * 60000U
@@ -643,76 +642,8 @@ static void print_history(struct console_outputs outputs, uint64_t after)
 
 static void print_gnss_start(struct console_outputs outputs)
 {
-	output_printf(outputs, "gnss_start profile=zephcore-fixed-rail-dcdc receiver=uc6580 rc=%d uart_ready=%d\n",
+	output_printf(outputs, "gnss_start profile=zephcore-fixed-rail-dcdc receiver=uc6580 driver=gnss-nmea-generic rc=%d ready=%d\n",
 		      gnss_start_status, device_is_ready(gps));
-}
-
-static void print_gnss_report(struct console_outputs outputs)
-{
-	struct uc6580_report receiver;
-
-	uc6580_read_report(&receiver);
-	output_printf(outputs, "gnss_config state=%s active_known=%d active=0x%08x fail_replies=%u\n",
-		      receiver.configuration, receiver.active_known, receiver.active_mask,
-		      receiver.fail_replies);
-	output_printf(outputs, "gnss_product model=%s firmware=%s capability=%s\n",
-		      receiver.product[0] ? receiver.product : "unknown",
-		      receiver.firmware[0] ? receiver.firmware : "unknown",
-		      receiver.capabilities[0] ? receiver.capabilities : "unknown");
-	if (receiver.active_known) {
-		const uint32_t mask = receiver.active_mask;
-
-		output_printf(outputs, "gnss_systems gps=%d glo=%d gal=%d bds=%d qzss=%d sbas=%d "
-			      "navic_mask_reported=%d\n",
-			      (mask & (BIT(0) | BIT(1) | BIT(2))) != 0,
-			      (mask & (BIT(8) | BIT(9))) != 0,
-			      (mask & (BIT(12) | BIT(14))) != 0,
-			      (mask & (BIT(4) | BIT(5) | BIT(6) | BIT(7) | BIT(29))) != 0,
-			      (mask & (BIT(16) | BIT(18))) != 0, (mask & BIT(20)) != 0,
-			      (mask & BIT(24)) != 0);
-	}
-	output_printf(outputs, "gnss_wire gga=%u gga_fix=%u gga_quality=%d rmc=%u rmc_fix=%u "
-		      "rmc_status=%c gsa=%u gsv=%u txt=%u checksum_errors=%u parse_errors=%u "
-		      "paired=%u gga_only=%u conflicting=%u fix_losses=%u\n",
-		      receiver.gga, receiver.gga_fix, receiver.gga_quality, receiver.rmc,
-		      receiver.rmc_fix, receiver.rmc_status ? receiver.rmc_status : '-',
-		      receiver.gsa, receiver.gsv, receiver.txt, receiver.checksum_errors,
-		      receiver.parse_errors, receiver.paired, receiver.gga_only, receiver.conflicting,
-		      receiver.fix_losses);
-	output_printf(outputs, "gnss_rate requested_ms=%u readback_ms=%u observed_ms=%u tx_errors=%u\n",
-		      receiver.requested_period_ms, receiver.nav_period_ms, receiver.observed_period_ms,
-		      receiver.command_tx_errors);
-	if (receiver.ephemeris_level >= 0) {
-		output_printf(outputs, "gnss_ephemeris level=%d age_ms=%u\n", receiver.ephemeris_level,
-			      k_uptime_get_32() - receiver.ephemeris_ms);
-	}
-}
-
-static void print_gnss_trace_line(struct console_outputs outputs,
-				  const struct uc6580_trace_line *line, uint32_t now)
-{
-	output_printf(outputs, "gnss_raw age_ms=%u %s\n", now - line->received_ms, line->text);
-}
-
-static void print_gnss_trace(struct console_outputs outputs)
-{
-	static struct uc6580_trace_line trace[UC6580_TRACE_LINES];
-
-	if (outputs.ble_session != 0 && !ble_console_has_room(UC6580_TRACE_LINES + 1)) {
-		output_line(outputs, "gnss_raw error=busy\n");
-		return;
-	}
-	uc6580_read_trace(trace);
-	const uint32_t now = k_uptime_get_32();
-	size_t count = 0;
-
-	for (size_t i = 0; i < ARRAY_SIZE(trace); ++i) {
-		if (trace[i].text[0] != '\0') {
-			print_gnss_trace_line(outputs, &trace[i], now);
-			count++;
-		}
-	}
-	output_printf(outputs, "gnss_raw_end lines=%u\n", (unsigned int)count);
 }
 
 static bool course_available(const struct survey_fix *fix)
@@ -810,36 +741,24 @@ static void print_gps(struct console_outputs outputs)
 	}
 }
 
-static void print_satellite_row(struct console_outputs outputs, const struct satellite_signal *sat,
+static void print_satellite_row(struct console_outputs outputs, const struct gnss_satellite *sat,
 				size_t i)
 {
-	char signal[4] = "NA";
 	char cn0[4] = "NA";
-	char elevation[4] = "NA";
-	char azimuth[6] = "NA";
 
-	if (sat->signal != SATELLITE_SIGNAL_UNKNOWN) {
-		snprintk(signal, sizeof(signal), "%X", sat->signal);
-	}
-	if (sat->cn0 != SATELLITE_CN0_UNKNOWN) {
-		snprintk(cn0, sizeof(cn0), "%u", sat->cn0);
-	}
-	if (sat->elevation != SATELLITE_ELEVATION_UNKNOWN) {
-		snprintk(elevation, sizeof(elevation), "%u", sat->elevation);
-	}
-	if (sat->azimuth != SATELLITE_AZIMUTH_UNKNOWN) {
-		snprintk(azimuth, sizeof(azimuth), "%u", sat->azimuth);
+	if (satellite_has_signal(sat)) {
+		snprintk(cn0, sizeof(cn0), "%u", sat->snr);
 	}
 	output_printf(outputs,
-		      "satellite index=%u system=%s talker=%s prn=%u signal_id=%s cn0_db_hz=%s "
-		      "elevation_deg=%s azimuth_deg=%s tracked=%d\n",
-		      (unsigned int)i, satellite_system(sat->system), satellite_talker_name(sat->talker),
-		      sat->id, signal, cn0, elevation, azimuth, satellite_has_signal(sat));
+		      "satellite index=%u system=%s prn=%u cn0_db_hz=%s "
+		      "elevation_deg=%u azimuth_deg=%u tracked=%d\n",
+		      (unsigned int)i, satellite_system(sat->system), sat->prn, cn0,
+		      sat->elevation, sat->azimuth, satellite_has_signal(sat));
 }
 
 static void print_satellites(struct console_outputs outputs, size_t offset)
 {
-	struct satellite_signal visible[SATELLITE_CAPACITY];
+	struct gnss_satellite visible[SATELLITE_CAPACITY];
 	struct satellite_summary sky;
 	const size_t count = satellites_snapshot(visible, &sky);
 	const size_t end = MIN(offset + HISTORY_PAGE_SIZE, count);
@@ -863,11 +782,8 @@ static void print_node_row(struct console_outputs outputs, const struct meshcore
 static struct {
 	struct console_outputs outputs;
 	struct discovery nodes;
-	struct satellite_signal satellites[SATELLITE_CAPACITY];
+	struct gnss_satellite satellites[SATELLITE_CAPACITY];
 	struct history_record page[HISTORY_PAGE_SIZE];
-	struct uc6580_trace_line trace[UC6580_TRACE_LINES];
-	uint32_t trace_ms;
-	size_t trace_count, trace_index;
 	size_t satellite_count, satellite_index, node_index;
 	size_t page_count, page_index, records, expected;
 	uint64_t end_id, cursor;
@@ -886,13 +802,6 @@ static void start_data_export(struct console_outputs outputs)
 	data_export.outputs = outputs;
 	data_export.nodes = nodes;
 	data_export.satellite_count = satellites_snapshot(data_export.satellites, NULL);
-	uc6580_read_trace(data_export.trace);
-	data_export.trace_ms = k_uptime_get_32();
-	for (size_t i = 0; i < ARRAY_SIZE(data_export.trace); ++i) {
-		if (data_export.trace[i].text[0] != '\0') {
-			data_export.trace[data_export.trace_count++] = data_export.trace[i];
-		}
-	}
 	if (storage_status == 0) {
 		data_export.expected = history_count();
 		data_export.end_id = history_last_id();
@@ -928,12 +837,11 @@ static void service_data_export(struct console_outputs connected)
 	data_export.next_ms = now + 100;
 	if (!data_export.started) {
 		data_export.started = true;
-		output_printf(outputs, "data_begin records=%u through=%llu satellites=%u nodes=%u raw=%u\n",
+		output_printf(outputs, "data_begin records=%u through=%llu satellites=%u nodes=%u\n",
 			      (unsigned int)data_export.expected, (unsigned long long)data_export.end_id,
 			      (unsigned int)data_export.satellite_count,
-			      (unsigned int)data_export.nodes.count, (unsigned int)data_export.trace_count);
+			      (unsigned int)data_export.nodes.count);
 		print_gps(outputs);
-		print_gnss_report(outputs);
 		print_tracker_position(outputs);
 		const int battery_mv = board_battery_mv();
 
@@ -944,11 +852,6 @@ static void service_data_export(struct console_outputs connected)
 		}
 		output_printf(outputs, "storage init=%d records=%u errors=%u\n",
 			      storage_status, (unsigned int)data_export.expected, storage_errors);
-		return;
-	}
-	if (data_export.trace_index < data_export.trace_count) {
-		print_gnss_trace_line(outputs, &data_export.trace[data_export.trace_index++],
-				      data_export.trace_ms);
 		return;
 	}
 	if (data_export.satellite_index < data_export.satellite_count) {
@@ -1005,7 +908,7 @@ static void process_command(struct console_outputs outputs, char *text, int *rx_
 	if (read_only && strcmp(text, "data") != 0 && strcmp(text, "history") != 0 &&
 	    strcmp(text, "gps") != 0 && strcmp(text, "gnss") != 0 &&
 	    strcmp(text, "satellites") != 0 && strcmp(text, "nodes") != 0) {
-		output_line(outputs, "USB commands: data, history [after_id], gps, gnss [raw|recheck], satellites [offset], nodes\n");
+		output_line(outputs, "USB commands: data, history [after_id], gps, gnss, satellites [offset], nodes\n");
 		return;
 	}
 	if (strcmp(text, "ping") == 0) {
@@ -1032,16 +935,6 @@ static void process_command(struct console_outputs outputs, char *text, int *rx_
 		} else {
 			print_satellites(outputs, (size_t)cursor);
 		}
-	} else if (strcmp(text, "gnss") == 0) {
-		if (*argument == '\0') {
-			print_gnss_report(outputs);
-		} else if (strcmp(argument, "raw") == 0) {
-			print_gnss_trace(outputs);
-		} else if (strcmp(argument, "recheck") == 0) {
-			output_printf(outputs, "gnss_recheck rc=%d\n", uc6580_recheck());
-		} else {
-			output_line(outputs, "gnss commands: gnss, gnss raw, gnss recheck\n");
-		}
 	} else if (strcmp(text, "menu-timeout") == 0) {
 		if (*argument != '\0') {
 			const size_t digits = strspn(argument, "0123456789");
@@ -1061,7 +954,7 @@ static void process_command(struct console_outputs outputs, char *text, int *rx_
 		output_line(outputs, "command error=unexpected-argument\n");
 	} else if (strcmp(text, "discover") == 0) {
 		send_request(outputs, NULL, rx_result, false);
-	} else if (strcmp(text, "gps") == 0) {
+	} else if (strcmp(text, "gps") == 0 || strcmp(text, "gnss") == 0) {
 		print_gps(outputs);
 	} else if (strcmp(text, "data") == 0) {
 		start_data_export(outputs);
@@ -1080,7 +973,7 @@ static void process_command(struct console_outputs outputs, char *text, int *rx_
 	} else {
 		output_line(outputs,
 			    "commands: discover, nodes, ping <key or name>, sleep, menu-timeout [seconds], "
-			    "gps, gnss [raw|recheck], satellites [offset], history [after_id], data, tracker-stop\n");
+			    "gps, gnss, satellites [offset], history [after_id], data, tracker-stop\n");
 	}
 }
 
@@ -1500,7 +1393,7 @@ static int show_motion(const struct survey_fix *fix, const char *gnss)
 static int show_satellite(void)
 {
 	enum { ROWS_PER_PAGE = 3 };
-	struct satellite_signal received[SATELLITE_CAPACITY];
+	struct gnss_satellite received[SATELLITE_CAPACITY];
 	struct satellite_summary sky;
 	const size_t count = satellites_received(received, &sky);
 	char title[15], footer[20];
@@ -1522,12 +1415,12 @@ static int show_satellite(void)
 		const size_t first = page * ROWS_PER_PAGE;
 
 		for (size_t i = first; i < MIN(first + ROWS_PER_PAGE, count); i++) {
-			const struct satellite_signal *sat = &received[i];
+			const struct gnss_satellite *sat = &received[i];
 			const unsigned int y = 18 + (i - first) * 14;
 			char label[20];
 
 			snprintk(label, sizeof(label), "%-5s %3u  %2u dBHz",
-				 satellite_system(sat->system), sat->id, sat->cn0);
+				 satellite_system(sat->system), sat->prn, sat->snr);
 			field_text(5, y, label, FIELD_TEXT, true);
 		}
 		if (pages > 1) {
@@ -1925,9 +1818,6 @@ static void put_to_sleep(struct console_outputs outputs, bool screen_ready)
 int main(void)
 {
 	gnss_start_status = board_gnss_start();
-	if (gnss_start_status == 0) {
-		uc6580_start();
-	}
 	storage_status = history_open();
 	int config_result = -ENODEV;
 	int rx_result = -ENODEV;
@@ -1953,7 +1843,6 @@ int main(void)
 
 	while (true) {
 		const int64_t now_ms = k_uptime_get();
-		uc6580_service(now_ms);
 		const struct console_outputs outputs = {
 			.usb = usb_console_open(),
 			.ble_session = ble_console_session(),

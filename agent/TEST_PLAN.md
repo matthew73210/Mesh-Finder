@@ -46,9 +46,9 @@ The final Stage 6.2 USB export returned 82 of 82 records and matched all 11 hist
 
 Check action page rotation and the hold prompt, then start tracking a known repeater. Walk a route with turns. Observe speed and COG while stationary and walking. Confirm the map waits for spatially separated GPS-tagged replies and compare any estimate against the known position. Send one `data` while tracking to capture receiver readback, observed GGA rate, live fix/signal data, tracker estimate and history. Use matched power and sky for a ZephCore comparison. [Procedure](../docs/stage-6.3-gnss.md#action-pages-cog-and-tracking-map)
 
-### Signal and acquisition retest
+### Native driver retest
 
-Use the standard UF2. Open Sat signals and leave the T096 screen-up on battery. Count measured signals separately from the reported in-view list. Send one `data` at first live fix or ten minutes. Record boot peak C/N₀, current peak, last measurement age and raw GGA/RMC. Hardware passes acquisition only if a fresh fix is sustained and newly tagged packets can be matched in history. If the receiver can confirm its update rate after a fix, compare reported and observed periods.
+Use the standard UF2. Open Sat signals and leave the T096 screen-up on battery. Send one `data` at first live fix or ten minutes. Confirm `driver=gnss-nmea-generic`. Check the fix, used and visible satellites, signal peak, and new GPS-tagged history when packets arrive.
 
 ## Prototype evidence and later tests
 

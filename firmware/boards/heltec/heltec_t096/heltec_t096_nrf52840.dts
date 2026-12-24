@@ -183,7 +183,7 @@
 	pinctrl-names = "default", "sleep";
 
 	gnss: gnss {
-		compatible = "mesh-finder,uc6580";
+		compatible = "gnss-nmea-generic";
 	};
 };
 
