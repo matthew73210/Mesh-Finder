@@ -679,6 +679,12 @@ static void print_gnss_report(struct console_outputs outputs)
 	}
 }
 
+static void print_gnss_trace_line(struct console_outputs outputs,
+				  const struct uc6580_trace_line *line, uint32_t now)
+{
+	output_printf(outputs, "gnss_raw age_ms=%u %s\n", now - line->received_ms, line->text);
+}
+
 static void print_gnss_trace(struct console_outputs outputs)
 {
 	static struct uc6580_trace_line trace[UC6580_TRACE_LINES];
@@ -693,8 +699,7 @@ static void print_gnss_trace(struct console_outputs outputs)
 
 	for (size_t i = 0; i < ARRAY_SIZE(trace); ++i) {
 		if (trace[i].text[0] != '\0') {
-			output_printf(outputs, "gnss_raw age_ms=%u %s\n",
-				      now - trace[i].received_ms, trace[i].text);
+			print_gnss_trace_line(outputs, &trace[i], now);
 			count++;
 		}
 	}
@@ -788,6 +793,9 @@ static struct {
 	struct discovery nodes;
 	struct satellite_signal satellites[SATELLITE_CAPACITY];
 	struct history_record page[HISTORY_PAGE_SIZE];
+	struct uc6580_trace_line trace[UC6580_TRACE_LINES];
+	uint32_t trace_ms;
+	size_t trace_count, trace_index;
 	size_t satellite_count, satellite_index, node_index;
 	size_t page_count, page_index, records, expected;
 	uint64_t end_id, cursor;
@@ -802,17 +810,21 @@ static void start_data_export(struct console_outputs outputs)
 		output_line(outputs, "data error=busy\n");
 		return;
 	}
-	if (storage_status != 0) {
-		output_printf(outputs, "data error=storage-unavailable rc=%d\n", storage_status);
-		return;
-	}
-
 	memset(&data_export, 0, sizeof(data_export));
 	data_export.outputs = outputs;
 	data_export.nodes = nodes;
 	data_export.satellite_count = satellites_snapshot(data_export.satellites, NULL);
-	data_export.expected = history_count();
-	data_export.end_id = history_last_id();
+	uc6580_read_trace(data_export.trace);
+	data_export.trace_ms = k_uptime_get_32();
+	for (size_t i = 0; i < ARRAY_SIZE(data_export.trace); ++i) {
+		if (data_export.trace[i].text[0] != '\0') {
+			data_export.trace[data_export.trace_count++] = data_export.trace[i];
+		}
+	}
+	if (storage_status == 0) {
+		data_export.expected = history_count();
+		data_export.end_id = history_last_id();
+	}
 	data_export.ble_drops = ble_console_drops();
 	data_export.active = true;
 }
@@ -844,10 +856,10 @@ static void service_data_export(struct console_outputs connected)
 	data_export.next_ms = now + 100;
 	if (!data_export.started) {
 		data_export.started = true;
-		output_printf(outputs, "data_begin records=%u through=%llu satellites=%u nodes=%u\n",
+		output_printf(outputs, "data_begin records=%u through=%llu satellites=%u nodes=%u raw=%u\n",
 			      (unsigned int)data_export.expected, (unsigned long long)data_export.end_id,
 			      (unsigned int)data_export.satellite_count,
-			      (unsigned int)data_export.nodes.count);
+			      (unsigned int)data_export.nodes.count, (unsigned int)data_export.trace_count);
 		print_gps(outputs);
 		print_gnss_report(outputs);
 		const int battery_mv = board_battery_mv();
@@ -859,6 +871,11 @@ static void service_data_export(struct console_outputs connected)
 		}
 		output_printf(outputs, "storage init=%d records=%u errors=%u\n",
 			      storage_status, (unsigned int)data_export.expected, storage_errors);
+		return;
+	}
+	if (data_export.trace_index < data_export.trace_count) {
+		print_gnss_trace_line(outputs, &data_export.trace[data_export.trace_index++],
+				      data_export.trace_ms);
 		return;
 	}
 	if (data_export.satellite_index < data_export.satellite_count) {
@@ -898,7 +915,11 @@ static void service_data_export(struct console_outputs connected)
 	const bool complete = data_export.records == data_export.expected &&
 		(outputs.ble_session == 0 || data_export.ble_drops == ble_console_drops());
 
-	finish_data_export(complete ? "ok" : "incomplete", 0);
+	if (storage_status != 0) {
+		finish_data_export("storage-unavailable", storage_status);
+	} else {
+		finish_data_export(complete ? "ok" : "incomplete", 0);
+	}
 }
 
 static void process_command(struct console_outputs outputs, char *text, int *rx_result, bool read_only)
@@ -1168,9 +1189,12 @@ static int init_screen(void)
 		return -ENODEV;
 	}
 
-	int rc = gpio_pin_configure_dt(&backlight, GPIO_OUTPUT_INACTIVE);
+	int rc = gpio_pin_configure_dt(&backlight, GPIO_OUTPUT_ACTIVE);
 
-	return rc == 0 ? field_display_init(screen) : rc;
+	if (rc == 0) {
+		rc = field_display_init(screen);
+	}
+	return rc == 0 ? display_blanking_off(screen) : rc;
 }
 
 static void draw_battery(void)
@@ -1713,47 +1737,8 @@ static void put_to_sleep(struct console_outputs outputs, bool screen_ready)
 	board_power_off();
 }
 
-static void run_gnss_quiet(void)
-{
-	const int park_result = board_park_radio();
-	const int backlight_result = gpio_pin_configure_dt(&backlight, GPIO_OUTPUT_INACTIVE);
-	const int screen_result = device_is_ready(screen) ? display_blanking_on(screen) : -ENODEV;
-	const struct console_outputs outputs = {.usb = true};
-	int rx_result = -ENOTSUP;
-	bool previous = false;
-	int64_t next_report = 0;
-
-	gnss_start_status = board_gnss_start();
-	if (gnss_start_status == 0) {
-		uc6580_start();
-	}
-	storage_status = -ENOTSUP;
-	while (true) {
-		const bool open = usb_console_open();
-		const int64_t now = k_uptime_get();
-
-		uc6580_service(now);
-		if (open && (!previous || now >= next_report)) {
-			output_printf(outputs, "Mesh-Finder stage=6.3 mode=gnss-quiet park_rc=%d "
-				      "backlight_rc=%d display_rc=%d vext=on t_ms=%lld\n",
-				      park_result, backlight_result, screen_result, (long long)now);
-			print_gps(outputs);
-			print_gnss_report(outputs);
-			print_satellites(outputs, 0);
-			next_report = now + 15000;
-		}
-		process_usb(open, previous, &rx_result);
-		previous = open;
-		k_sleep(K_MSEC(25));
-	}
-}
-
 int main(void)
 {
-	if (IS_ENABLED(CONFIG_MESH_FINDER_GNSS_QUIET)) {
-		run_gnss_quiet();
-		return 0;
-	}
 	gnss_start_status = board_gnss_start();
 	if (gnss_start_status == 0) {
 		uc6580_start();
@@ -1773,6 +1758,7 @@ int main(void)
 		}
 	}
 	const int screen_init = init_screen();
+	ui.panel_on = screen_init == 0;
 	int screen_result = screen_init;
 	const int ble_result = ble_console_init();
 	struct console_outputs previous = {0};
@@ -1836,13 +1822,6 @@ int main(void)
 					} else {
 						screen_result = show_normal_page(&status, gnss, radio_result,
 										 outputs.ble_session != 0);
-					}
-					if (screen_result == 0 && !ui.panel_on) {
-						screen_result = display_blanking_off(screen);
-						if (screen_result == 0) {
-							screen_result = gpio_pin_set_dt(&backlight, 1);
-							ui.panel_on = screen_result == 0;
-						}
 					}
 				}
 				if (IS_ENABLED(CONFIG_MESH_FINDER_PAIRING_DEBUG) && outputs.usb &&

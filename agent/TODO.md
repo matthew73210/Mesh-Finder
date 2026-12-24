@@ -52,7 +52,7 @@ Stage 4T reported continuous GNSS updates, zero satellites, and no fix after 10 
 ## Stage 6.3 · UC6580 configuration and acquisition
 
 - [x] Audit ZephCore and MeshCore startup, lifetime of displayed positions, and configuration commands against Heltec and Unicore sources.
-- [x] Leave Vext on in the corrected quiet build. Blank the panel and backlight and park the LoRa hardware separately.
+- [x] Keep the display at full brightness while awake and bundle all GNSS test output in `data` on the standard build.
 - [x] Add receiver identity and mask queries, documented L1/L5 setup, readback, and raw NMEA diagnostics. Preserve optional receiver-specific settings.
 - [x] Parse UC6580 satellite and signal IDs, including NavIC and SBAS reports, and make live fix status independent of stale GGA counters.
 - [ ] Inspect `gnss_config` readback on the T096 and compare live fix behavior with the working ZephCore build.

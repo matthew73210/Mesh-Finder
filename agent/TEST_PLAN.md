@@ -44,7 +44,7 @@ The final Stage 6.2 USB export returned 82 of 82 records and matched all 11 hist
 
 ## Stage 6.3 · UC6580 constellation and acquisition test
 
-Flash the Stage 6.3 field build. Compare screen-up on the same board with the working ZephCore version under matched power and sky. Capture `gnss`, `gps`, and `gnss raw` after startup and at first fix or ten minutes. Verify the receiver's actual mask readback and inspect blank C/N₀, raw GGA quality, RMC status, and GSA before assigning a cause. Confirm a fresh fix and a matching new history row. [Procedure](../docs/stage-6.3-gnss.md#what-to-collect-on-the-t096)
+Flash the standard Stage 6.3 build and leave the T096 screen-up in clear outdoor sky. Confirm full backlight while awake. Send `data` once at first fix or ten minutes and save the complete export. Verify the receiver mask readback and inspect C/N₀, raw GGA quality, RMC status, and GSA. Verify any newly saved fix by matching its history ID. Use the same board, power and sky conditions for any ZephCore comparison. [Procedure](../docs/stage-6.3-gnss.md#what-to-collect-on-the-t096)
 
 ## Prototype evidence and later tests
 

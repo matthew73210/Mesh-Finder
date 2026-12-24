@@ -12,10 +12,4 @@ config MESH_FINDER_MENU_TIMEOUT_S
 	range 2 120
 	default 10
 
-config MESH_FINDER_GNSS_QUIET
-	bool "Run the USB-only GNSS comparison"
-	help
-	  Leave the shared peripheral supply on for GNSS. Park LoRa, blank the
-	  display and leave Bluetooth disabled while using USB diagnostics.
-
 source "Kconfig.zephyr"
