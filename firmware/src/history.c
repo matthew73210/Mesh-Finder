@@ -218,3 +218,8 @@ size_t history_count(void)
 {
 	return stored;
 }
+
+uint64_t history_last_id(void)
+{
+	return last_id;
+}

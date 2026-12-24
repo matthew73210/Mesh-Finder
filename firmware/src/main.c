@@ -102,7 +102,6 @@ struct console_outputs;
 static int show_normal(int radio_result, bool ble_streaming);
 static int show_tracker(int radio_result);
 static const char *gps_status(const struct survey_state *status, int64_t now_ms);
-static void print_packet(struct console_outputs outputs, const struct observation *packet);
 
 enum exchange_kind { EXCHANGE_IDLE, EXCHANGE_DISCOVER, EXCHANGE_PING };
 
@@ -356,8 +355,7 @@ static void process_active_reply(struct console_outputs outputs, const struct re
 	}
 }
 
-static void process_advert(struct console_outputs outputs, const struct received_frame *frame,
-			   struct evidence *evidence)
+static void process_advert(const struct received_frame *frame, struct evidence *evidence)
 {
 	struct meshcore_advert advert;
 
@@ -365,23 +363,12 @@ static void process_advert(struct console_outputs outputs, const struct received
 		rejected_adverts++;
 		return;
 	}
-	const bool added = discovery_record(&nodes, &advert);
+	discovery_record(&nodes, &advert);
 
 	evidence->kind = EVIDENCE_SIGNED_ADVERT;
 	evidence->path = advert.path;
 	evidence->hops = advert.hops;
 	memcpy(evidence->key, advert.key, sizeof(evidence->key));
-	if (outputs.usb || outputs.ble_session != 0) {
-		char key[MESHCORE_KEY_BYTES * 2 + 1];
-		const char *path = advert.path == ADVERT_ZERO_HOP ? "zero-hop" :
-			advert.path == ADVERT_FLOOD_RELAY ? "flood-relay" : "direct-path";
-
-		bin2hex(advert.key, sizeof(advert.key), key, sizeof(key));
-		output_printf(outputs,
-			      "advert packet=%u node=%s name=\"%s\" role=%u path=%s hops=%u new=%d\n",
-			      frame->packet.number, key, nodes.recent[0].name, nodes.recent[0].role,
-			      path, advert.hops, added);
-	}
 }
 
 static void process_frames(struct console_outputs outputs, unsigned int budget)
@@ -391,13 +378,10 @@ static void process_frames(struct console_outputs outputs, unsigned int budget)
 	for (size_t i = 0; i < budget && k_msgq_get(&received_frames, &frame, K_NO_WAIT) == 0; ++i) {
 		struct evidence evidence = {0};
 
-		if (outputs.usb || outputs.ble_session != 0) {
-			print_packet(outputs, &frame.packet);
-		}
 		if (active_reply_candidate(frame.bytes, frame.length)) {
 			process_active_reply(outputs, &frame, &evidence);
 		} else if (frame.length != 0) {
-			process_advert(outputs, &frame, &evidence);
+			process_advert(&frame, &evidence);
 		}
 		if (storage_status == 0 && history_append(&frame.packet, &evidence) != 0) {
 			storage_errors++;
@@ -592,10 +576,48 @@ static bool read_cursor(const char *text, uint64_t *cursor)
 	return errno == 0;
 }
 
+static void print_history_record(struct console_outputs outputs, const struct history_record *record)
+{
+	static const char *const kinds[] = {"rf", "signed-advert", "discovery", "ping"};
+	const struct observation *packet = &record->packet;
+	const struct evidence *evidence = &record->evidence;
+	char key[MESHCORE_KEY_BYTES * 2 + 1] = "-";
+
+	if (evidence->kind != EVIDENCE_RF) {
+		bin2hex(evidence->key, sizeof(evidence->key), key, sizeof(key));
+	}
+	const char *kind = (unsigned int)evidence->kind < ARRAY_SIZE(kinds) ?
+		kinds[evidence->kind] : "unknown";
+
+	output_printf(outputs,
+		      "history id=%llu boot=%llu packet=%u rx_ms=%lld bytes=%u rssi_dbm=%d "
+		      "snr_db=%d tagged=%d evidence=%s node=%s path=%u hops=%u\n",
+		      (unsigned long long)record->id, (unsigned long long)record->boot,
+		      packet->number, (long long)packet->received_ms, packet->bytes,
+		      packet->rssi_dbm, packet->snr_db, packet->tagged, kind, key,
+		      evidence->path, evidence->hops);
+	if (evidence->kind == EVIDENCE_DISCOVERY) {
+		output_printf(outputs, "history_discovery id=%llu remote_snr_qdb=%d\n",
+			      (unsigned long long)record->id, evidence->remote_snr_qdb);
+	}
+	if (packet->tagged) {
+		const struct survey_fix *fix = &packet->fix;
+
+		output_printf(outputs,
+			      "history_fix id=%llu lat_ndeg=%lld lon_ndeg=%lld altitude_mm=%d "
+			      "utc_date=%02u-%02u-%02u utc_ms=%u sats=%u hdop_x1000=%u "
+			      "status=%u quality=%u fix_age_ms=%lld\n",
+			      (unsigned long long)record->id, (long long)fix->latitude_ndeg,
+			      (long long)fix->longitude_ndeg, fix->altitude_mm, fix->utc_year,
+			      fix->utc_month, fix->utc_day, fix->utc_ms_of_day, fix->satellites,
+			      fix->hdop_milli, fix->status, fix->quality,
+			      (long long)(packet->received_ms - fix->acquired_ms));
+	}
+}
+
 static void print_history(struct console_outputs outputs, uint64_t after)
 {
 	static struct history_record records[HISTORY_PAGE_SIZE];
-	static const char *const kinds[] = {"rf", "signed-advert", "discovery", "ping"};
 	size_t count;
 	int rc = history_read(after, records, &count);
 
@@ -604,41 +626,7 @@ static void print_history(struct console_outputs outputs, uint64_t after)
 		return;
 	}
 	for (size_t i = 0; i < count; ++i) {
-		const struct history_record *record = &records[i];
-		const struct observation *packet = &record->packet;
-		const struct evidence *evidence = &record->evidence;
-		char key[MESHCORE_KEY_BYTES * 2 + 1] = "-";
-
-		if (evidence->kind != EVIDENCE_RF) {
-			bin2hex(evidence->key, sizeof(evidence->key), key, sizeof(key));
-		}
-		const char *kind = (unsigned int)evidence->kind < ARRAY_SIZE(kinds) ?
-			kinds[evidence->kind] : "unknown";
-
-		output_printf(outputs,
-			      "history id=%llu boot=%llu packet=%u rx_ms=%lld bytes=%u rssi_dbm=%d "
-			      "snr_db=%d tagged=%d evidence=%s node=%s path=%u hops=%u\n",
-			      (unsigned long long)record->id, (unsigned long long)record->boot,
-			      packet->number, (long long)packet->received_ms, packet->bytes,
-			      packet->rssi_dbm, packet->snr_db, packet->tagged, kind, key,
-			      evidence->path, evidence->hops);
-		if (evidence->kind == EVIDENCE_DISCOVERY) {
-			output_printf(outputs, "history_discovery id=%llu remote_snr_qdb=%d\n",
-				      (unsigned long long)record->id, evidence->remote_snr_qdb);
-		}
-		if (packet->tagged) {
-			const struct survey_fix *fix = &packet->fix;
-
-			output_printf(outputs,
-				      "history_fix id=%llu lat_ndeg=%lld lon_ndeg=%lld altitude_mm=%d "
-				      "utc_date=%02u-%02u-%02u utc_ms=%u sats=%u hdop_x1000=%u "
-				      "status=%u quality=%u fix_age_ms=%lld\n",
-				      (unsigned long long)record->id, (long long)fix->latitude_ndeg,
-				      (long long)fix->longitude_ndeg, fix->altitude_mm, fix->utc_year,
-				      fix->utc_month, fix->utc_day, fix->utc_ms_of_day, fix->satellites,
-				      fix->hdop_milli, fix->status, fix->quality,
-				      (long long)(packet->received_ms - fix->acquired_ms));
-		}
+		print_history_record(outputs, &records[i]);
 	}
 	output_printf(outputs, "history_end count=%u stored=%u after=%llu\n", (unsigned int)count,
 		      (unsigned int)history_count(),
@@ -677,6 +665,16 @@ static void print_gps(struct console_outputs outputs)
 	}
 }
 
+static void print_satellite_row(struct console_outputs outputs, const struct gnss_satellite *sat,
+				size_t i)
+{
+	output_printf(outputs,
+		      "satellite index=%u system=%s prn=%u cn0_db_hz=%u elevation_deg=%u "
+		      "azimuth_deg=%u tracked=%u corrected=%u\n",
+		      (unsigned int)i, satellite_system(sat->system), sat->prn, sat->snr,
+		      sat->elevation, sat->azimuth, sat->is_tracked, sat->is_corrected);
+}
+
 static void print_satellites(struct console_outputs outputs, size_t offset)
 {
 	struct gnss_satellite visible[SATELLITE_CAPACITY];
@@ -684,16 +682,136 @@ static void print_satellites(struct console_outputs outputs, size_t offset)
 	const size_t end = MIN(offset + HISTORY_PAGE_SIZE, count);
 
 	for (size_t i = offset; i < end; ++i) {
-		const struct gnss_satellite *sat = &visible[i];
-
-		output_printf(outputs,
-			      "satellite index=%u system=%s prn=%u cn0_db_hz=%u elevation_deg=%u "
-			      "azimuth_deg=%u tracked=%u corrected=%u\n",
-			      (unsigned int)i, satellite_system(sat->system), sat->prn, sat->snr,
-			      sat->elevation, sat->azimuth, sat->is_tracked, sat->is_corrected);
+		print_satellite_row(outputs, &visible[i], i);
 	}
 	output_printf(outputs, "satellites_end visible=%u next=%u\n",
 		      (unsigned int)count, (unsigned int)end);
+}
+
+static void print_node_row(struct console_outputs outputs, const struct meshcore_advert *node)
+{
+	char key[MESHCORE_KEY_BYTES * 2 + 1];
+
+	bin2hex(node->key, sizeof(node->key), key, sizeof(key));
+	output_printf(outputs, "node=%s name=\"%s\" role=%u signed_advert=%d\n",
+		      key, node->name, node->role, node->signed_advert);
+}
+
+static struct {
+	struct console_outputs outputs;
+	struct discovery nodes;
+	struct gnss_satellite satellites[SATELLITE_CAPACITY];
+	struct history_record page[HISTORY_PAGE_SIZE];
+	size_t satellite_count, satellite_index, node_index;
+	size_t page_count, page_index, records, expected;
+	uint64_t end_id, cursor;
+	int64_t next_ms;
+	long ble_drops;
+	bool active, started;
+} data_export;
+
+static void start_data_export(struct console_outputs outputs)
+{
+	if (data_export.active) {
+		output_line(outputs, "data error=busy\n");
+		return;
+	}
+	if (storage_status != 0) {
+		output_printf(outputs, "data error=storage-unavailable rc=%d\n", storage_status);
+		return;
+	}
+
+	memset(&data_export, 0, sizeof(data_export));
+	data_export.outputs = outputs;
+	data_export.nodes = nodes;
+	data_export.satellite_count = satellites_snapshot(data_export.satellites);
+	data_export.expected = history_count();
+	data_export.end_id = history_last_id();
+	data_export.ble_drops = ble_console_drops();
+	data_export.active = true;
+}
+
+static void finish_data_export(const char *status, int rc)
+{
+	output_printf(data_export.outputs, "data_end status=%s records=%u expected=%u rc=%d\n",
+		      status, (unsigned int)data_export.records, (unsigned int)data_export.expected, rc);
+	data_export.active = false;
+}
+
+static void service_data_export(struct console_outputs connected)
+{
+	if (!data_export.active) {
+		return;
+	}
+	const struct console_outputs outputs = data_export.outputs;
+	const int64_t now = k_uptime_get();
+
+	if ((outputs.usb && !connected.usb) ||
+	    (outputs.ble_session != 0 && outputs.ble_session != connected.ble_session)) {
+		data_export.active = false;
+		return;
+	}
+	if (now < data_export.next_ms || (outputs.ble_session != 0 && !ble_console_has_room(8))) {
+		return;
+	}
+	/* Leave time for the transport to drain and the main loop to store new packets. */
+	data_export.next_ms = now + 100;
+	if (!data_export.started) {
+		data_export.started = true;
+		output_printf(outputs, "data_begin records=%u through=%llu satellites=%u nodes=%u\n",
+			      (unsigned int)data_export.expected, (unsigned long long)data_export.end_id,
+			      (unsigned int)data_export.satellite_count,
+			      (unsigned int)data_export.nodes.count);
+		print_gps(outputs);
+		const int battery_mv = board_battery_mv();
+
+		if (battery_mv > 0) {
+			output_printf(outputs, "battery_mv=%d\n", battery_mv);
+		} else {
+			output_line(outputs, "battery unavailable\n");
+		}
+		output_printf(outputs, "storage init=%d records=%u errors=%u\n",
+			      storage_status, (unsigned int)data_export.expected, storage_errors);
+		return;
+	}
+	if (data_export.satellite_index < data_export.satellite_count) {
+		const size_t i = data_export.satellite_index++;
+
+		print_satellite_row(outputs, &data_export.satellites[i], i);
+		return;
+	}
+	if (data_export.node_index < data_export.nodes.count) {
+		print_node_row(outputs, &data_export.nodes.recent[data_export.node_index++]);
+		return;
+	}
+	if (data_export.cursor < data_export.end_id) {
+		if (data_export.page_index == data_export.page_count) {
+			const int rc = history_read(data_export.cursor, data_export.page,
+						    &data_export.page_count);
+
+			if (rc != 0) {
+				finish_data_export("read-error", rc);
+				return;
+			}
+			data_export.page_index = 0;
+		}
+		const struct history_record *record = &data_export.page[data_export.page_index];
+
+		if (data_export.page_count > 0 && record->id <= data_export.end_id) {
+			print_history_record(outputs, record);
+			data_export.cursor = record->id;
+			data_export.page_index++;
+			data_export.records++;
+			return;
+		}
+	}
+	if (outputs.ble_session != 0 && !ble_console_idle()) {
+		return;
+	}
+	const bool complete = data_export.records == data_export.expected &&
+		(outputs.ble_session == 0 || data_export.ble_drops == ble_console_drops());
+
+	finish_data_export(complete ? "ok" : "incomplete", 0);
 }
 
 static void process_command(struct console_outputs outputs, char *text, int *rx_result, bool read_only)
@@ -703,9 +821,9 @@ static void process_command(struct console_outputs outputs, char *text, int *rx_
 	if (*text == '\0') {
 		return;
 	}
-	if (read_only && strcmp(text, "history") != 0 && strcmp(text, "gps") != 0 &&
-	    strcmp(text, "satellites") != 0 && strcmp(text, "nodes") != 0) {
-		output_line(outputs, "USB commands: history [after_id], gps, satellites [offset], nodes\n");
+	if (read_only && strcmp(text, "data") != 0 && strcmp(text, "history") != 0 &&
+	    strcmp(text, "gps") != 0 && strcmp(text, "satellites") != 0 && strcmp(text, "nodes") != 0) {
+		output_line(outputs, "USB commands: data, history [after_id], gps, satellites [offset], nodes\n");
 		return;
 	}
 	if (strcmp(text, "ping") == 0) {
@@ -753,15 +871,12 @@ static void process_command(struct console_outputs outputs, char *text, int *rx_
 		send_request(outputs, NULL, rx_result, false);
 	} else if (strcmp(text, "gps") == 0) {
 		print_gps(outputs);
+	} else if (strcmp(text, "data") == 0) {
+		start_data_export(outputs);
 	} else if (strcmp(text, "nodes") == 0) {
 		output_printf(outputs, "nodes count=%u\n", (unsigned int)nodes.count);
 		for (size_t i = 0; i < nodes.count; ++i) {
-			const struct meshcore_advert *node = &nodes.recent[i];
-			char key[MESHCORE_KEY_BYTES * 2 + 1];
-
-			bin2hex(node->key, sizeof(node->key), key, sizeof(key));
-			output_printf(outputs, "node=%s name=\"%s\" role=%u signed_advert=%d\n",
-				      key, node->name, node->role, node->signed_advert);
+			print_node_row(outputs, &nodes.recent[i]);
 		}
 	} else if (strcmp(text, "sleep") == 0) {
 		sleep_requested = true;
@@ -773,7 +888,7 @@ static void process_command(struct console_outputs outputs, char *text, int *rx_
 	} else {
 		output_line(outputs,
 			    "commands: discover, nodes, ping <key or name>, sleep, menu-timeout [seconds], "
-			    "gps, satellites [offset], history [after_id], tracker-stop\n");
+			    "gps, satellites [offset], history [after_id], data, tracker-stop\n");
 	}
 }
 
@@ -947,30 +1062,6 @@ static const char *gps_status(const struct survey_state *status, int64_t now_ms)
 	default:
 		return "waiting";
 	}
-}
-
-static void print_packet(struct console_outputs outputs, const struct observation *packet)
-{
-	char line[CONSOLE_LINE_SIZE];
-	size_t used = snprintk(line, sizeof(line),
-			       "packet=%u rx_ms=%lld bytes=%u rssi_dbm=%d snr_db=%d tagged=%d",
-			       packet->number, (long long)packet->received_ms, packet->bytes,
-			       packet->rssi_dbm, packet->snr_db, packet->tagged);
-
-	if (packet->tagged) {
-		const struct survey_fix *fix = &packet->fix;
-
-		used += snprintk(line + used, sizeof(line) - used,
-				 " fix_age_ms=%lld utc_ms=%u sats=%u hdop_x1000=%u quality=%u"
-				 " lat_ndeg=%lld lon_ndeg=%lld",
-				 (long long)(packet->received_ms - fix->acquired_ms), fix->utc_ms_of_day,
-				 fix->satellites, fix->hdop_milli, fix->quality,
-				 (long long)fix->latitude_ndeg, (long long)fix->longitude_ndeg);
-	}
-	used = MIN(used, sizeof(line) - 2);
-	line[used++] = '\n';
-	line[used] = '\0';
-	output_line(outputs, line);
 }
 
 static int init_screen(void)
@@ -1555,7 +1646,6 @@ int main(void)
 	const int ble_result = ble_console_init();
 	struct console_outputs previous = {0};
 	int last_screen_passkey = -1;
-	int64_t next_status_ms = 0;
 	int64_t next_screen_ms = 0;
 	int64_t next_rx_retry_ms = 0;
 
@@ -1565,7 +1655,6 @@ int main(void)
 			.usb = usb_console_open(),
 			.ble_session = ble_console_session(),
 		};
-		const bool console_open = outputs.usb || outputs.ble_session != 0;
 		const bool new_listener = (outputs.usb && !previous.usb) ||
 			(outputs.ble_session != 0 && outputs.ble_session != previous.ble_session);
 		const int passkey = ble_console_passkey();
@@ -1596,7 +1685,7 @@ int main(void)
 			(now_ms >= next_screen_ms && (passkey < 0 || screen_result != 0));
 		const int radio_result = config_result == 0 ? rx_result : config_result;
 
-		if (refresh || (console_open && (new_listener || now_ms >= next_status_ms))) {
+		if (refresh || new_listener) {
 			const struct survey_state status = survey_snapshot();
 			const char *const gnss = gps_status(&status, k_uptime_get());
 
@@ -1631,11 +1720,8 @@ int main(void)
 				last_screen_passkey = passkey;
 			}
 
-			if (console_open && (new_listener || now_ms >= next_status_ms)) {
-				next_status_ms = now_ms + 5000;
-				if (new_listener) {
-					print_gnss_start(outputs);
-				}
+			if (new_listener) {
+				print_gnss_start(outputs);
 				output_printf(outputs,
 					      "Mesh-Finder stage=6 mode=%s t_ms=%lld ready=%d config=%d rx=%d"
 					      " frames=%u tagged=%u gnss=%s gnss_updates=%u sats=%u"
@@ -1691,6 +1777,7 @@ int main(void)
 			next_screen_ms = 0;
 		} else {
 			service_tracker(outputs, &rx_result);
+			service_data_export(outputs);
 		}
 		previous = outputs;
 		if (!ui.dirty || ble_console_passkey() >= 0) {

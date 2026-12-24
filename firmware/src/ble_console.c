@@ -25,6 +25,7 @@ static bool subscribed;
 static bool authenticated;
 static atomic_t pairing_code = ATOMIC_INIT(-1);
 static atomic_t dropped_lines;
+static atomic_t pending_lines;
 static atomic_t dropped_commands;
 
 #ifdef CONFIG_MESH_FINDER_PAIRING_DEBUG
@@ -275,6 +276,7 @@ static void send_lines(void *unused1, void *unused2, void *unused3)
 		k_spin_unlock(&link_lock, key);
 		if (conn == NULL) {
 			atomic_inc(&dropped_lines);
+			atomic_dec(&pending_lines);
 			continue;
 		}
 		const size_t length = strlen(line.text);
@@ -296,6 +298,7 @@ static void send_lines(void *unused1, void *unused2, void *unused3)
 			offset += chunk;
 		}
 		bt_conn_unref(conn);
+		atomic_dec(&pending_lines);
 	}
 }
 
@@ -347,9 +350,21 @@ void ble_console_write(uint32_t session, const char *line)
 	struct console_line entry = {.session = session};
 
 	strncpy(entry.text, line, sizeof(entry.text) - 1);
+	atomic_inc(&pending_lines);
 	if (k_msgq_put(&ble_lines, &entry, K_NO_WAIT) != 0) {
+		atomic_dec(&pending_lines);
 		atomic_inc(&dropped_lines);
 	}
+}
+
+bool ble_console_has_room(unsigned int lines)
+{
+	return k_msgq_num_free_get(&ble_lines) >= lines;
+}
+
+bool ble_console_idle(void)
+{
+	return atomic_get(&pending_lines) == 0;
 }
 
 long ble_console_drops(void)

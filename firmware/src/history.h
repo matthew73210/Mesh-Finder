@@ -32,5 +32,6 @@ int history_open(void);
 int history_append(const struct observation *packet, const struct evidence *evidence);
 int history_read(uint64_t after, struct history_record records[HISTORY_PAGE_SIZE], size_t *count);
 size_t history_count(void);
+uint64_t history_last_id(void);
 
 #endif

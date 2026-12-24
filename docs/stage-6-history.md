@@ -36,11 +36,14 @@ After a walk, connect the running T096 with a data-capable USB cable and open it
 
 | Command | Output |
 | --- | --- |
+| `data` | One export containing the current GPS status, available position, battery voltage, storage status, satellite and node lists, and all retained packet measurements. |
 | `gps` | Fix state, fix age, TTFF, satellite counts, HDOP, navigation data when valid, and RX, tagged, and stored counts. |
 | `satellites` | Up to eight visible-satellite entries. If `satellites_end` reports more, send `satellites <next>`. Entries can change between pages as the receiver publishes new reports. |
 | `history` | First eight retained measurement records, oldest first. Send `history <after>` with the cursor in `history_end` for the next page. A response with `count=0` is the end of the current log. |
 
 Coordinates use nanodegrees in console output and altitude uses millimetres. `history_fix` contains GPS data only for packets tagged with a fresh fix at reception. `history_discovery` reports the remote SNR in quarter-dB units. The ordinary `history` line carries the T096's local RSSI and SNR.
+
+For a complete field capture, send `data` once and wait for `data_end status=ok`. Each saved packet has a `history` row. A row with `tagged=1` is followed by a matching `history_fix` with that record ID. A row with `tagged=0` had no fresh fix at reception. The export ends at the newest record ID that existed when you sent the command. New packets continue to be recorded during the export. If the history rotates before an older record is read, the export reports `status=incomplete`. The console keeps connection and action messages. Routine packet and five-second status output are quiet by default.
 
 ## Storage behavior
 

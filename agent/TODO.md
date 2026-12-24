@@ -22,6 +22,8 @@
    - [x] Add 20-second single-repeater tracking with an on-device countdown and explicit stop.
    - [x] Make the main pages wrap and add measured battery voltage to the screen header.
    - [x] Verify storage initialization and history readback covering two boot IDs on the T096.
+   - [x] Add a consolidated `data` export with GPS-tagged and RF-only measurements.
+   - [ ] Verify a complete `data` export on physical USB and Bluetooth.
    - [ ] **Stage 6T — retest the picker, tracker cadence, page rotation, battery voltage, and paired USB/BLE history across sleep and reboot.**
    - [ ] **Stage 6.2 — diagnose GNSS fix acquisition and verify a GPS-tagged history record on the T096.** [GNSS investigation](../docs/stage-6-gnss.md)
 7. [ ] Mathematical localisation algorithm.
@@ -42,6 +44,8 @@ Stage 4T reported continuous GNSS updates, zero satellites, and no fix after 10 
 - [x] Capture the reference startup result. Rail/reset setup passed and GNSS acquisition still failed.
 - [x] Build a USB-only diagnostic image that parks the other board subsystems before releasing GNSS reset.
 - [x] Compare the ZephCore patch and board startup with the compiled Mesh-Finder image and adopt the T096 DC/DC settings.
+- [x] Confirm a physical fix on the DC/DC build. First fix was 129.018 seconds and the device counted 11 tagged packets.
+- [ ] Verify stable fix retention and inspect the saved fix rows from those packets.
 - [ ] Compare GNSS acquisition with ZephCore DC/DC settings against the earlier full build under matched conditions.
 - [ ] Compare the USB-only diagnostic against the reference startup image in matched conditions.
 - [ ] Compare verified cold starts and immediate restarts with a working reference.
