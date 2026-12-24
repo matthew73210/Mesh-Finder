@@ -72,7 +72,7 @@ enum field_action {
 enum button_action { BUTTON_NEXT, BUTTON_SELECT };
 
 #define USER_HOLD_MS DT_PROP(DT_ALIAS(survey_button_events), long_delay_ms)
-#define TRACK_INTERVAL_MS 10000
+#define TRACK_INTERVAL_MS 20000
 #define MANUAL_TX_COOLDOWN_MS 60000
 
 K_MSGQ_DEFINE(button_actions, sizeof(enum button_action), 8, 4);
@@ -498,7 +498,7 @@ static void send_request(struct console_outputs outputs, const uint8_t *target, 
 		exchange.replies = 0;
 		exchange.until_ms = exchange.tx_ms + (target != NULL ? 10000 : 25000);
 		if (tracked) {
-			exchange.until_ms = tx_cooldown_until(true);
+			exchange.until_ms = MIN(exchange.until_ms, tx_cooldown_until(true));
 		}
 		set_feedback(target != NULL ? "Ping waiting" : "Discovering");
 		if (tracked) {
@@ -645,6 +645,12 @@ static void print_history(struct console_outputs outputs, uint64_t after)
 		      (unsigned long long)(count > 0 ? records[count - 1].id : after));
 }
 
+static void print_gnss_start(struct console_outputs outputs)
+{
+	output_printf(outputs, "gnss_start profile=zephcore-fixed-rail-dcdc rc=%d uart_ready=%d\n",
+		      gnss_start_status, device_is_ready(gps));
+}
+
 static void print_gps(struct console_outputs outputs)
 {
 	const struct survey_state status = survey_snapshot();
@@ -652,8 +658,7 @@ static void print_gps(struct console_outputs outputs)
 	const int64_t now = k_uptime_get();
 	struct gnss_satellite visible[SATELLITE_CAPACITY];
 
-	output_printf(outputs, "gnss_start profile=zephcore-fixed-rail rc=%d uart_ready=%d\n",
-		      gnss_start_status, device_is_ready(gps));
+	print_gnss_start(outputs);
 	output_printf(outputs,
 		      "gps state=%s status=%u quality=%u updates=%u used=%u visible=%u "
 		      "hdop_x1000=%u ttff_ms=%lld fix_age_ms=%lld rx=%u tagged=%u stored=%u\n",
@@ -1629,9 +1634,7 @@ int main(void)
 			if (console_open && (new_listener || now_ms >= next_status_ms)) {
 				next_status_ms = now_ms + 5000;
 				if (new_listener) {
-					output_printf(outputs,
-						      "gnss_start profile=zephcore-fixed-rail rc=%d uart_ready=%d\n",
-						      gnss_start_status, device_is_ready(gps));
+					print_gnss_start(outputs);
 				}
 				output_printf(outputs,
 					      "Mesh-Finder stage=6 mode=%s t_ms=%lld ready=%d config=%d rx=%d"

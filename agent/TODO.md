@@ -19,7 +19,7 @@
    - [x] Put Discover, Ping, and Sleep in the regular page rotation and show the two-second hold and release prompt. Keep the configurable inactivity timeout, automatic action return, and TX countdown.
 6. [x] Persistent measurement storage, GPS and packet pages, and Bluetooth history export. [Stage 6 build record](../docs/stage-6-history.md)
    - [x] Add a color repeater picker with confirmation and read-only USB history export.
-   - [x] Add 10-second single-repeater tracking with an on-device countdown and explicit stop.
+   - [x] Add 20-second single-repeater tracking with an on-device countdown and explicit stop.
    - [x] Make the main pages wrap and add measured battery voltage to the screen header.
    - [x] Verify storage initialization and history readback covering two boot IDs on the T096.
    - [ ] **Stage 6T — retest the picker, tracker cadence, page rotation, battery voltage, and paired USB/BLE history across sleep and reboot.**
@@ -41,6 +41,8 @@ Stage 4T reported continuous GNSS updates, zero satellites, and no fix after 10 
 - [x] Adapt the pinned ZephCore T096 rail and 10 ms settle interval and build a comparison UF2.
 - [x] Capture the reference startup result. Rail/reset setup passed and GNSS acquisition still failed.
 - [x] Build a USB-only diagnostic image that parks the other board subsystems before releasing GNSS reset.
+- [x] Compare the ZephCore patch and board startup with the compiled Mesh-Finder image and adopt the T096 DC/DC settings.
+- [ ] Compare GNSS acquisition with ZephCore DC/DC settings against the earlier full build under matched conditions.
 - [ ] Compare the USB-only diagnostic against the reference startup image in matched conditions.
 - [ ] Compare verified cold starts and immediate restarts with a working reference.
 - [ ] Read the enabled constellation and frequency mask and capture any ephemeris diagnostics.

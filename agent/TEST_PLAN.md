@@ -32,7 +32,7 @@ The operator confirmed the action-page rotation and hold prompt work and closed 
 
 Check the color repeater picker with several targets. Verify readable highlights, matching keys, cancel, and confirmation. Check the GPS, satellite, and packet pages. Compare committed record IDs and metrics over Bluetooth and USB serial before and after sleep/wake or reboot. Check cursor pagination and record GPS-tagged samples if the receiver obtains a fix. The status, GPS, satellite, packet and Actions displays, radio reception, storage initialization, and history covering two boot IDs passed. GNSS did not acquire a fix. Repeat the controlled capture for the remaining acceptance checks. [Stage 6T procedure](../docs/stage-6-history.md#stage-6t-test)
 
-Run the tracker against one known repeater. Compare the countdown with the console transmit timestamps, verify that tracking uses the same full key and sends about every 10 seconds on a quiet channel, and find the matched replies in history. Stop during a countdown and confirm no further pings. Verify tracking is off after sleep and wake. Tap through every main page and confirm the last wraps to Nodes. Compare the header voltage and console millivolts with a meter at the battery connector.
+Run the tracker against one known repeater. Compare the countdown with the console transmit timestamps, verify that tracking uses the same full key and sends about every 20 seconds on a quiet channel, and find the matched replies in history. Stop during a countdown and confirm no further pings. Verify tracking is off after sleep and wake. Tap through every main page and confirm the last wraps to Nodes. Compare the header voltage and console millivolts with a meter at the battery connector.
 
 ## Stage 6.2 · GNSS fix acquisition
 
@@ -40,7 +40,7 @@ Compare Mesh-Finder and a working reference on the same T096 in the same orienta
 
 For the reference startup UF2, confirm `gnss_start profile=zephcore-fixed-rail rc=0 uart_ready=1` both at boot and after USER wake. Check that `gps` updates advance and record the time to the first valid fix.
 
-The reference startup capture verified the rail/reset startup and advancing GNSS updates. Acquisition failed in that run. Use the USB-only comparison build with the same power, orientation, location and restart conditions. Require `park_rc=0` and compare the satellite signal strengths and fix result. [Comparison procedure](../docs/stage-6-gnss.md#usb-only-comparison-build)
+The reference startup capture verified the rail/reset startup and advancing GNSS updates. Acquisition failed in that run. Use the USB-only comparison build with the same power, orientation, location and restart conditions. Require `park_rc=0` and compare the satellite signal strengths and fix result. For the DC/DC build, verify the `zephcore-fixed-rail-dcdc` startup marker and compare against the earlier full run under matched conditions. [Comparison procedure](../docs/stage-6-gnss.md#usb-only-comparison-build)
 
 ## Prototype evidence and later tests
 

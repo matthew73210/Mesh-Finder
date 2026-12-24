@@ -10,6 +10,7 @@
 #include <zephyr/dt-bindings/lora/sx126x.h>
 #include <zephyr/dt-bindings/input/input-event-codes.h>
 #include <zephyr/dt-bindings/adc/nrf-saadc.h>
+#include <zephyr/dt-bindings/regulator/nrf5x.h>
 #include "heltec_t096_nrf52840-pinctrl.dtsi"
 
 / {
@@ -161,6 +162,15 @@
 
 &gpiote {
 	status = "okay";
+};
+
+/* Match the pinned ZephCore T096 nRF52840 supply configuration. */
+&reg0 {
+	status = "okay";
+};
+
+&reg1 {
+	regulator-initial-mode = <NRF5X_REG_MODE_DCDC>;
 };
 
 &uart0 {
