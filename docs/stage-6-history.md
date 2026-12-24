@@ -2,14 +2,14 @@
 
 ## On the T096
 
-Tap **USER** to cycle through Nodes, RF/GNSS, **GPS**, **GPS position**, **GPS motion**, **Satellites**, **Packets**, and **Actions**. On **Satellites**, hold USER and release to advance to the next satellite. A short press continues to Packets.
+Tap **USER** to cycle through Nodes, RF/GNSS, **GPS**, **GPS position**, **GPS motion**, **Satellites**, **Packets**, and, during tracking, **Tracker**. The next tap returns to Nodes. Hold USER from Nodes to open Actions. On **Satellites**, hold USER and release to advance to the next satellite. A short press continues to Packets.
 
 - **GPS** shows fix state, receiver fix type and quality, satellites used and visible, HDOP, and time to first valid fix since boot.
 - **GPS position** shows latitude, longitude, altitude above mean sea level, and UTC time. **GPS motion** shows speed, course, geoid separation, and UTC date.
 - **Satellites** shows constellation, PRN, C/N₀, elevation, azimuth, and tracking status from recent GSV reports. The receiver can report satellites in view while still searching for a fix. When no recent satellite list is available, the screen shows **No recent GSV**.
 - **Packets** shows the current boot's received packet count, saved history count, and the most recent packet's size, RSSI, SNR, and GPS tag status.
 
-The GPS pages report the existing receiver's output. A fix is still required to tag an observation with position. Investigation of the Stage 4T GNSS regression remains deferred. [GNSS follow-up](../agent/TODO.md#deferred-gnss-regression)
+The GPS pages report the existing receiver's output. A fix is still required to tag an observation with position. The Stage 6T investigation compares the current build with the working reference firmware. [GNSS investigation](stage-6-gnss.md)
 
 ## Field menu
 
@@ -20,11 +20,13 @@ The GPS pages report the existing receiver's output. A fix is still required to 
 | Repeaters | Move through the list or highlight **Back to Actions** | Open the highlighted repeater's confirmation screen or go back |
 | Ping confirmation | Cancel and return to the same selection | Send a ping to the displayed repeater |
 | Track confirmation | Cancel and return to the same selection | Start tracking the displayed repeater |
-| Tracker | Open Actions | Stop the tracker |
+| Tracker | Return to Nodes | Stop the tracker |
 
 Wait for the prompt to change before releasing a hold. The repeater list shows three rows at a time with a cyan highlight, visible key prefixes, and a list position when the radio is ready. The confirmation screen includes the repeater name and a longer key fingerprint. Its selection stays tied to the full key as new adverts reorder the Nodes list. Amber marks TX cooldown and green marks a completed hold. Idle action screens return to the last status page after 10 seconds by default. Change the timeout from Bluetooth with `menu-timeout <seconds>`.
 
-The Tracker page shows the chosen repeater, time to the next eligible ping, and the most recent matched reply's RSSI and SNR. The first ping can send as soon as the radio is eligible. The tracker requests a 10-second interval, subject to the shared 60-second cooldown after transmission and the receive guard. Expect at least 60 seconds between actual transmissions with this profile. Tracking continues while browsing other pages or with Bluetooth disconnected. Stop it by holding USER on Tracker, choosing **Stop tracker** in Actions, or sending `tracker-stop` over Bluetooth. Sleep and reboot end the tracking session. Replies use the same persistent history as manual pings.
+The Tracker page shows the chosen repeater, time to the next eligible ping, and the most recent matched reply's RSSI and SNR. The first ping can send as soon as the radio is eligible. The tracker sends on a 10-second cadence when the radio is free. Recent reception, another pending exchange, or a radio error can delay a ping. Delayed pings do not accumulate. The 60-second cooldown applies to manual discovery and ping commands. Tracking continues while browsing other pages or with Bluetooth disconnected. Stop it by holding USER on Tracker, choosing **Stop tracker** in Actions, or sending `tracker-stop` over Bluetooth. Sleep and reboot end the tracking session. Replies use the same persistent history as manual pings.
+
+The common header displays measured battery voltage every five seconds, or dashes when unavailable. The console reports the same reading in millivolts. The SAADC uses P0.03/AIN1, the 390 kΩ / 100 kΩ divider, and switched enable on P1.15. [Heltec V0.2 schematic](https://resource.heltec.cn/download/Mesh_Node_T096/Schematic/Mesh_Node_T096_V0.2.pdf)
 
 ## Bluetooth and USB serial
 
@@ -53,10 +55,16 @@ The 64 KiB survey partition spans `0xc0000–0xcffff`. It sits outside the linke
 3. Receive several LoRa frames. Send `history` and keep the first page and its cursor. If the T096 has a fix, check that a tagged record has a matching `history_fix` line. An RF-only record is enough to test persistence.
 4. Connect USB serial and run `history` there. Check the same record IDs and metrics. Sleep and wake or reboot the T096, then run `history` again. Check that new records continue from the earlier IDs.
 5. Hold USER from Nodes and open the repeater list. With multiple repeaters, check the selection highlight, key prefixes, and wraparound. Open a confirmation page and tap to cancel. Confirm a known target and compare its displayed key with the Bluetooth `ping_target` entry.
-6. Choose **Track repeater** and confirm a known target. Capture two `ping_target ... via=tracker t_ms=...` lines with the same key and at least 60 seconds between transmissions. Check the countdown, matched reply metrics, and history. Stop during the next countdown and verify that no further tracker pings are sent. Check that sleep and wake end the session.
+6. Choose **Track repeater** and confirm a known target. Capture two `ping_target ... via=tracker t_ms=...` lines with the same key and about 10 seconds between transmissions on a quiet channel. Check the countdown, matched reply metrics, and history. Stop during the next countdown and verify that no further tracker pings are sent. Check that sleep and wake end the session.
 7. Add the results to the local field log.
 
-The workspace console file currently contains the test prompts only. Stage 6T remains open pending the hardware capture.
+## Stage 6T results
+
+**Partial pass.** The field report confirms the status, GPS, individual satellite, Packets, storage-counter, and Actions displays, plus LoRa reception, RSSI/SNR display, and the transmit countdown. The Packets page showed RX 6, 22 stored, and a 22-byte RF-only packet at −65 dBm and −3 dB. The status page showed RX 4 and −52 dBm with +6 dB SNR. The operator closed the earlier RSSI concern after clarifying antenna orientation and movement.
+
+The later console verifies `storage init=0 records=22 errors=0`, and `history` returned eight RF-only records with discovery evidence and cursor 8. IDs 1–4 belong to boot ID 1 and IDs 5–8 belong to boot ID 5, with packet numbering restarting at the boot boundary. That demonstrates retained records from two boots and continued record IDs across those records. A paired readback before and after a deliberate sleep and reboot, per-packet counter growth, USB/BLE equivalence, and GPS-tagged history remain open. The capture reported zero console drops.
+
+GNSS position acquisition failed despite satellite visibility. The detailed satellite readings, reference comparison, and controlled hardware checks are recorded in the GNSS investigation. Multi-target picker confirmation, the 10-second tracker, circular page rotation, and physical battery voltage accuracy still need a retest. · [GNSS investigation](stage-6-gnss.md)
 
 ## Build and verification
 
@@ -66,4 +74,6 @@ The original Stage 6 build used 245,008 bytes of application flash and 85,700 by
 
 The color UI build uses the T096's native ST7735 RGB565 display driver and Zephyr font assets. Host checks covered three repeater rows, selection identity after node reordering, cancel and Back navigation, idle return, and RGB565 frame bounds. The build used 245,068 bytes of application flash and 118,276 bytes of RAM. The 490,496-byte UF2 matches the application HEX and writes to `0x26000–0x61dff`, below the survey partition. SHA-256 is `f8bce3989a3921634262b13d73dfb06518726bb0f9d08f9af998dc342963ed43`. Physical TFT colors and USB export await Stage 6T.
 
-The current tracker build uses 246,588 bytes of application flash and 118,340 bytes of RAM. The 493,568-byte UF2 matches the application HEX and writes to `0x26000–0x623ff`, below the survey partition. SHA-256 is `58b13e692ed964e8398fcf6f2739d18a25406c4d75e4953600b7ec164bfb3336`. Sanitized host checks covered tracker selection, cancellation, target retention across table reordering and eviction, 10-second retry timing, shared transmit cooldown, receive guard, and stop.
+The initial tracker build uses 246,588 bytes of application flash and 118,340 bytes of RAM. The 493,568-byte UF2 matches the application HEX and writes to `0x26000–0x623ff`, below the survey partition. SHA-256 is `58b13e692ed964e8398fcf6f2739d18a25406c4d75e4953600b7ec164bfb3336`. Sanitized host checks covered tracker selection, cancellation, target retention across table reordering and eviction, 10-second retry timing, shared transmit cooldown, receive guard, and stop.
+
+The corrective build uses 252,184 bytes of application flash and 119,812 bytes of RAM. The 504,832-byte UF2 matches the application HEX and writes to `0x26000–0x639ff`, below the survey partition. SHA-256 is `e849aaae056db18e02fbea3874ea4bc513bed77d90e45c2db4b4f84e2e331227`. Host checks passed for the 10-second schedule, receive guard, separate manual cooldown, tracker cancellation and stop, and circular main-page navigation.

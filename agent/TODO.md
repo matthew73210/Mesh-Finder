@@ -19,18 +19,24 @@
    - [x] Put Discover, Ping, and Sleep in the regular page rotation and show the two-second hold and release prompt. Keep the configurable inactivity timeout, automatic action return, and TX countdown.
 6. [x] Persistent measurement storage, GPS and packet pages, and Bluetooth history export. [Stage 6 build record](../docs/stage-6-history.md)
    - [x] Add a color repeater picker with confirmation and read-only USB history export.
-   - [x] Add single-repeater tracking with an on-device countdown, shared TX limits, and explicit stop.
-   - [ ] **Stage 6T — screen readability, repeater selection and tracking, USB export, GPS pages, and persistence across restart.**
+   - [x] Add 10-second single-repeater tracking with an on-device countdown and explicit stop.
+   - [x] Make the main pages wrap and add measured battery voltage to the screen header.
+   - [x] Verify storage initialization and history readback covering two boot IDs on the T096.
+   - [ ] **Stage 6T — retest the picker, tracker cadence, page rotation, battery voltage, and paired USB/BLE history across sleep and reboot.**
 7. [ ] Mathematical localisation algorithm.
 8. [ ] On-device user interface, including packet detail and satellite information screens.
 9. [ ] Hardware validation and field testing.
 
-Stage 5 is closed and Stage 6T hardware testing is pending. [Test instructions](../docs/stage-6-history.md#stage-6t-test)
+Stage 5 is closed. Stage 6T is partially validated. [Test instructions](../docs/stage-6-history.md#stage-6t-test)
 
-## Deferred GNSS regression
+<a id="deferred-gnss-regression"></a>
 
-Stage 4T reported continuous GNSS updates, zero satellites, and no fix after 10 minutes outdoors under clear skies. Stage 3 previously reported up to 12 satellites. Investigate in a later stage.
+## GNSS regression
 
+Stage 4T reported continuous GNSS updates, zero satellites, and no fix after 10 minutes outdoors under clear skies. Stage 3 previously reported up to 12 satellites. Stage 6T confirmed continued no-fix with visible satellites. Compare controlled captures before changing receiver settings. [Source investigation](../docs/stage-6-gnss.md)
+
+- [x] Compare Mesh-Finder GNSS source with pinned MeshCore, ZephCore, and the Heltec schematic.
+- [ ] Obtain paired raw NMEA runs and isolate power-up timing or RF variables.
 - [ ] Compare GNSS performance on the same hardware with BLE enabled and disabled.
 - [ ] Investigate potential RF interference, power supply noise, and firmware resource conflicts.
 - [x] Expose satellite counts for satellites visible and satellites used in the fix.

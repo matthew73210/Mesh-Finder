@@ -1,7 +1,10 @@
 #include "board_power.h"
 
 #include <errno.h>
+#include <zephyr/drivers/adc.h>
 #include <zephyr/drivers/gpio.h>
+#include <zephyr/kernel.h>
+#include <zephyr/sys/atomic.h>
 #include <zephyr/sys/poweroff.h>
 
 #define POWER_PINS DT_PATH(zephyr_user)
@@ -13,6 +16,56 @@ static const struct gpio_dt_spec gnss_reset = GPIO_DT_SPEC_GET(POWER_PINS, gnss_
 static const struct gpio_dt_spec panel_supply = GPIO_DT_SPEC_GET(POWER_PINS, panel_supply_gpios);
 static const struct gpio_dt_spec button = GPIO_DT_SPEC_GET(DT_ALIAS(sw0), gpios);
 static const struct gpio_dt_spec radio_reset = GPIO_DT_SPEC_GET(DT_ALIAS(lora0), reset_gpios);
+static const struct gpio_dt_spec battery_divider =
+	GPIO_DT_SPEC_GET(POWER_PINS, battery_divider_gpios);
+static const struct adc_dt_spec battery_adc = ADC_DT_SPEC_GET(POWER_PINS);
+static atomic_t battery_mv;
+
+static void sample_battery(void *unused1, void *unused2, void *unused3)
+{
+	ARG_UNUSED(unused1);
+	ARG_UNUSED(unused2);
+	ARG_UNUSED(unused3);
+
+	if (!adc_is_ready_dt(&battery_adc) || !gpio_is_ready_dt(&battery_divider) ||
+	    gpio_pin_configure_dt(&battery_divider, GPIO_OUTPUT_INACTIVE) != 0 ||
+	    adc_channel_setup_dt(&battery_adc) != 0) {
+		return;
+	}
+
+	int16_t sample;
+	struct adc_sequence sequence = {.buffer = &sample, .buffer_size = sizeof(sample)};
+
+	if (adc_sequence_init_dt(&battery_adc, &sequence) != 0) {
+		return;
+	}
+	while (true) {
+		int rc = gpio_pin_set_dt(&battery_divider, 1);
+		int32_t millivolts = 0;
+
+		if (rc == 0) {
+			k_msleep(10); /* Let the switched divider settle. */
+			rc = adc_read_dt(&battery_adc, &sequence);
+			(void)gpio_pin_set_dt(&battery_divider, 0);
+		}
+		if (rc == 0) {
+			millivolts = sample;
+			rc = adc_raw_to_millivolts_dt(&battery_adc, &millivolts);
+		}
+		/* Heltec V0.2 uses a 390 kOhm / 100 kOhm divider. */
+		atomic_set(&battery_mv, rc == 0 && millivolts > 0 ?
+			   DIV_ROUND_CLOSEST(millivolts * 49, 10) : 0);
+		k_sleep(K_SECONDS(5));
+	}
+}
+
+K_THREAD_DEFINE(battery_sampler, 1024, sample_battery, NULL, NULL, NULL,
+		K_LOWEST_APPLICATION_THREAD_PRIO, 0, 0);
+
+int board_battery_mv(void)
+{
+	return atomic_get(&battery_mv);
+}
 
 int board_radio_path_init(void)
 {
@@ -38,6 +91,7 @@ int board_arm_wake(void)
 
 void board_power_off(void)
 {
+	gpio_pin_set_dt(&battery_divider, 0);
 	gpio_pin_configure_dt(&radio_reset, GPIO_OUTPUT_ACTIVE);
 	gpio_pin_set_dt(&fem_supply, 0);
 	gpio_pin_set_dt(&gnss_reset, 1);

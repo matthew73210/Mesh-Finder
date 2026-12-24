@@ -72,7 +72,7 @@ enum button_action { BUTTON_NEXT, BUTTON_SELECT };
 
 #define USER_HOLD_MS DT_PROP(DT_ALIAS(survey_button_events), long_delay_ms)
 #define TRACK_INTERVAL_MS 10000
-#define TX_COOLDOWN_MS 60000
+#define MANUAL_TX_COOLDOWN_MS 60000
 
 K_MSGQ_DEFINE(button_actions, sizeof(enum button_action), 8, 4);
 static atomic_t button_held;
@@ -111,7 +111,8 @@ static struct {
 	uint32_t replies;
 	int64_t tx_ms;
 	int64_t until_ms;
-	int64_t next_tx_ms;
+	int64_t last_tx_start_ms;
+	bool tx_attempted;
 	bool tracked;
 	struct active_probe probe;
 } exchange;
@@ -403,14 +404,20 @@ static void process_frames(struct console_outputs outputs, unsigned int budget)
 	}
 }
 
-static int64_t next_tx_allowed(void)
+static int64_t tx_cooldown_until(bool tracked)
+{
+	return exchange.tx_attempted ?
+		exchange.last_tx_start_ms + (tracked ? TRACK_INTERVAL_MS : MANUAL_TX_COOLDOWN_MS) : 0;
+}
+
+static int64_t next_tx_allowed(bool tracked)
 {
 	k_spinlock_key_t lock = k_spin_lock(&status_lock);
 	const int64_t quiet_until = survey.latest_packet.number == 0 ? 0 :
 		survey.latest_packet.received_ms + 750;
 
 	k_spin_unlock(&status_lock, lock);
-	return MAX(exchange.next_tx_ms, quiet_until);
+	return MAX(tx_cooldown_until(tracked), quiet_until);
 }
 
 static void send_request(struct console_outputs outputs, const uint8_t *target, int *rx_result,
@@ -421,12 +428,12 @@ static void send_request(struct console_outputs outputs, const uint8_t *target, 
 	}
 	const int64_t now = k_uptime_get();
 
-	if (*rx_result != 0 || exchange.kind != EXCHANGE_IDLE || now < next_tx_allowed()) {
+	if (*rx_result != 0 || exchange.kind != EXCHANGE_IDLE || now < next_tx_allowed(tracked)) {
 		if (*rx_result != 0) {
 			output_printf(outputs, "request blocked=radio-unavailable rx=%d\n", *rx_result);
 			set_feedback("Radio error");
-		} else if (now < exchange.next_tx_ms) {
-			const long long remaining = exchange.next_tx_ms - now;
+		} else if (now < tx_cooldown_until(tracked)) {
+			const long long remaining = tx_cooldown_until(tracked) - now;
 
 			output_printf(outputs, "request blocked=cooldown remaining_ms=%lld\n", remaining);
 			set_feedback("TX blocked");
@@ -468,6 +475,8 @@ static void send_request(struct console_outputs outputs, const uint8_t *target, 
 	if (!tracked && ui.panel_on && ble_console_passkey() < 0) {
 		show_normal(*rx_result, outputs.ble_session != 0);
 	}
+	exchange.last_tx_start_ms = k_uptime_get();
+	exchange.tx_attempted = true;
 	int tx_result = lora_recv_async(radio, NULL, NULL);
 
 	if (tx_result == 0) {
@@ -477,7 +486,6 @@ static void send_request(struct console_outputs outputs, const uint8_t *target, 
 		tx_result = lora_send(radio, frame, size);
 	}
 	exchange.tx_ms = k_uptime_get();
-	exchange.next_tx_ms = exchange.tx_ms + TX_COOLDOWN_MS;
 	*rx_result = board_radio_tx_path(false);
 	if (*rx_result == 0) {
 		*rx_result = lora_recv_async(radio, receive_frame, NULL);
@@ -488,6 +496,9 @@ static void send_request(struct console_outputs outputs, const uint8_t *target, 
 		exchange.tag = tag;
 		exchange.replies = 0;
 		exchange.until_ms = exchange.tx_ms + (target != NULL ? 10000 : 25000);
+		if (tracked) {
+			exchange.until_ms = tx_cooldown_until(true);
+		}
 		set_feedback(target != NULL ? "Ping waiting" : "Discovering");
 		if (tracked) {
 			tracker.sent++;
@@ -517,7 +528,7 @@ static void start_ping(struct console_outputs outputs, const struct meshcore_adv
 
 static int64_t next_tracker_ping(void)
 {
-	return MAX(tracker.next_ping_ms, next_tx_allowed());
+	return MAX(tracker.next_ping_ms, next_tx_allowed(true));
 }
 
 static void start_tracker(struct console_outputs outputs, const struct meshcore_advert *node)
@@ -531,8 +542,7 @@ static void start_tracker(struct console_outputs outputs, const struct meshcore_
 	memcpy(tracker.key, node->key, sizeof(tracker.key));
 	snprintk(tracker.name, sizeof(tracker.name), "%s", node->name);
 	bin2hex(tracker.key, sizeof(tracker.key), key, sizeof(key));
-	output_printf(outputs, "tracker_start node=%s interval_ms=%u cooldown_ms=%u\n",
-		      key, TRACK_INTERVAL_MS, TX_COOLDOWN_MS);
+	output_printf(outputs, "tracker_start node=%s interval_ms=%u\n", key, TRACK_INTERVAL_MS);
 	return_to_normal(PAGE_TRACKER);
 }
 
@@ -825,10 +835,10 @@ static void process_button(enum button_action button, struct console_outputs out
 				return_to_normal(PAGE_TRACKER);
 				break;
 			}
-			open_actions();
+			return_to_normal(PAGE_NODES);
 			break;
 		case PAGE_TRACKER:
-			open_actions();
+			return_to_normal(PAGE_NODES);
 			break;
 		case PAGE_ACTIONS:
 			ui.action = (ui.action + 1U) % ACTION_COUNT;
@@ -966,6 +976,20 @@ static int init_screen(void)
 	return rc == 0 ? field_display_init(screen) : rc;
 }
 
+static void draw_battery(void)
+{
+	const int mv = board_battery_mv();
+	char label[13] = "--.--";
+
+	if (mv > 0) {
+		const unsigned int centivolts = DIV_ROUND_CLOSEST(mv, 10);
+
+		snprintk(label, sizeof(label), "%u.%02uV", centivolts / 100, centivolts % 100);
+	}
+	field_fill(117, 0, 43, 16, FIELD_BAR);
+	field_text(119, 2, label, mv > 0 ? FIELD_TEXT : FIELD_MUTED, true);
+}
+
 static int render_lines(const char *const *lines, size_t count)
 {
 	field_fill(0, 0, FIELD_WIDTH, FIELD_HEIGHT, FIELD_BG);
@@ -983,12 +1007,21 @@ static int render_lines(const char *const *lines, size_t count)
 		}
 		field_text(4, i * 16 + 2, line, color, true);
 	}
+	draw_battery();
 	return field_present(screen);
+}
+
+static int64_t visible_cooldown(int64_t now)
+{
+	const bool tracked = ui.track_selection &&
+		(ui.page == PAGE_REPEATERS || ui.page == PAGE_CONFIRM);
+
+	return tx_cooldown_until(tracked) - now;
 }
 
 static void format_cooldown(char line[17], int64_t now)
 {
-	const int64_t remaining = exchange.next_tx_ms - now;
+	const int64_t remaining = visible_cooldown(now);
 
 	line[0] = '\0';
 	if (remaining > 0) {
@@ -1258,7 +1291,8 @@ static void field_header(const char *title, const char *detail)
 	field_fill(0, 0, FIELD_WIDTH, 16, FIELD_BAR);
 	field_fill(0, 0, 2, 16, FIELD_ACCENT);
 	field_text(5, 2, title, FIELD_ACCENT, true);
-	field_text(80, 2, detail, FIELD_AMBER, true);
+	field_text(77, 2, detail, FIELD_AMBER, true);
+	draw_battery();
 }
 
 static int show_tracker(int radio_result)
@@ -1284,12 +1318,12 @@ static int show_tracker(int radio_result)
 		snprintk(signal, sizeof(signal), "No replies yet");
 	}
 	field_header("Tracker", "");
-	field_text(118, 2, "ON", FIELD_GREEN, true);
+	field_text(94, 2, "ON", FIELD_GREEN, true);
 	field_text(5, 19, target, FIELD_TEXT, true);
 	field_text(5, 33, progress, FIELD_AMBER, true);
 	field_text(5, 47, signal, tracker.replies > 0 ? FIELD_GREEN : FIELD_MUTED, true);
 	field_fill(0, 63, FIELD_WIDTH, 17, FIELD_BAR);
-	format_hold_hint(hint, "Tap menu / Hold off", "Release to stop");
+	format_hold_hint(hint, "Tap next / Hold off", "Release to stop");
 	field_text(5, 66, hint, atomic_get(&button_confirmed) ? FIELD_GREEN : FIELD_MUTED, true);
 	return field_present(screen);
 }
@@ -1315,9 +1349,13 @@ static int show_action_page(void)
 		[ACTION_SLEEP] = "Sleep",
 		[ACTION_BACK] = "Back to Nodes",
 	};
-	char countdown[17], hint[20];
+	char countdown[8] = "", hint[20];
+	const int64_t remaining = visible_cooldown(k_uptime_get());
 
-	format_cooldown(countdown, k_uptime_get());
+	if (remaining > 0) {
+		snprintk(countdown, sizeof(countdown), "TX%us",
+			 (unsigned int)MIN(99, DIV_ROUND_UP(remaining, 1000)));
+	}
 	if (ui.page == PAGE_ACTIONS) {
 		const size_t selected = ui.action;
 		const size_t first = selected > 0 ? MIN(selected - 1, ACTION_COUNT - 3) : 0;
@@ -1564,6 +1602,13 @@ int main(void)
 					      ble_console_command_drops(), ui.menu_timeout_s);
 				output_printf(outputs, "storage init=%d records=%u errors=%u\n",
 					      storage_status, (unsigned int)history_count(), storage_errors);
+				const int battery_mv = board_battery_mv();
+
+				if (battery_mv > 0) {
+					output_printf(outputs, "battery_mv=%d\n", battery_mv);
+				} else {
+					output_line(outputs, "battery unavailable\n");
+				}
 			}
 		}
 
