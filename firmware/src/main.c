@@ -63,12 +63,16 @@ static int storage_status;
 
 enum screen_page {
 	PAGE_NODES, PAGE_STATUS, PAGE_GPS, PAGE_POSITION, PAGE_MOTION,
-	PAGE_SATELLITES, PAGE_PACKETS, PAGE_ACTIONS, PAGE_REPEATERS, PAGE_CONFIRM
+	PAGE_SATELLITES, PAGE_PACKETS, PAGE_TRACKER, PAGE_ACTIONS, PAGE_REPEATERS, PAGE_CONFIRM
 };
-enum field_action { ACTION_DISCOVER, ACTION_PING, ACTION_SLEEP, ACTION_BACK, ACTION_COUNT };
+enum field_action {
+	ACTION_DISCOVER, ACTION_PING, ACTION_TRACK, ACTION_SLEEP, ACTION_BACK, ACTION_COUNT
+};
 enum button_action { BUTTON_NEXT, BUTTON_SELECT };
 
 #define USER_HOLD_MS DT_PROP(DT_ALIAS(survey_button_events), long_delay_ms)
+#define TRACK_INTERVAL_MS 10000
+#define TX_COOLDOWN_MS 60000
 
 K_MSGQ_DEFINE(button_actions, sizeof(enum button_action), 8, 4);
 static atomic_t button_held;
@@ -80,6 +84,7 @@ static struct {
 	enum screen_page page;
 	enum screen_page normal_page;
 	enum field_action action;
+	bool track_selection;
 	size_t target_count;
 	size_t target_index;
 	size_t satellite_index;
@@ -94,6 +99,7 @@ static struct {
 
 struct console_outputs;
 static int show_normal(int radio_result, bool ble_streaming);
+static int show_tracker(int radio_result);
 static const char *gps_status(const struct survey_state *status, int64_t now_ms);
 static void print_packet(struct console_outputs outputs, const struct observation *packet);
 
@@ -106,8 +112,20 @@ static struct {
 	int64_t tx_ms;
 	int64_t until_ms;
 	int64_t next_tx_ms;
+	bool tracked;
 	struct active_probe probe;
 } exchange;
+
+static struct {
+	bool enabled;
+	uint8_t key[MESHCORE_KEY_BYTES];
+	char name[sizeof(((struct meshcore_advert *)0)->name)];
+	int64_t next_ping_ms;
+	uint32_t sent;
+	uint32_t replies;
+	int last_rssi;
+	int last_snr;
+} tracker;
 
 static void page_button(struct input_event *event, void *user_data)
 {
@@ -242,6 +260,7 @@ static void finish_exchange(void)
 {
 	active_clear_probe(&exchange.probe);
 	exchange.kind = EXCHANGE_IDLE;
+	exchange.tracked = false;
 }
 
 static void set_feedback(const char *text)
@@ -325,6 +344,11 @@ static void process_active_reply(struct console_outputs outputs, const struct re
 		evidence->kind = EVIDENCE_PING;
 		evidence->path = ADVERT_ZERO_HOP;
 		memcpy(evidence->key, exchange.probe.target, sizeof(evidence->key));
+		if (exchange.tracked) {
+			tracker.replies++;
+			tracker.last_rssi = frame->packet.rssi_dbm;
+			tracker.last_snr = frame->packet.snr_db;
+		}
 		set_feedback("Ping reply");
 		finish_exchange();
 	}
@@ -379,16 +403,25 @@ static void process_frames(struct console_outputs outputs, unsigned int budget)
 	}
 }
 
-static void send_request(struct console_outputs outputs, const uint8_t *target, int *rx_result)
+static int64_t next_tx_allowed(void)
 {
-	return_to_normal(target != NULL ? PAGE_STATUS : PAGE_NODES);
-	const int64_t now = k_uptime_get();
 	k_spinlock_key_t lock = k_spin_lock(&status_lock);
-	const struct observation last = survey.latest_packet;
+	const int64_t quiet_until = survey.latest_packet.number == 0 ? 0 :
+		survey.latest_packet.received_ms + 750;
 
 	k_spin_unlock(&status_lock, lock);
-	if (*rx_result != 0 || exchange.kind != EXCHANGE_IDLE ||
-	    now < exchange.next_tx_ms || (last.number != 0 && now - last.received_ms < 750)) {
+	return MAX(exchange.next_tx_ms, quiet_until);
+}
+
+static void send_request(struct console_outputs outputs, const uint8_t *target, int *rx_result,
+			 bool tracked)
+{
+	if (!tracked) {
+		return_to_normal(target != NULL ? PAGE_STATUS : PAGE_NODES);
+	}
+	const int64_t now = k_uptime_get();
+
+	if (*rx_result != 0 || exchange.kind != EXCHANGE_IDLE || now < next_tx_allowed()) {
 		if (*rx_result != 0) {
 			output_printf(outputs, "request blocked=radio-unavailable rx=%d\n", *rx_result);
 			set_feedback("Radio error");
@@ -432,7 +465,7 @@ static void send_request(struct console_outputs outputs, const uint8_t *target, 
 		return;
 	}
 	set_feedback(target != NULL ? "Sending ping" : "Sending discover");
-	if (ui.panel_on && ble_console_passkey() < 0) {
+	if (!tracked && ui.panel_on && ble_console_passkey() < 0) {
 		show_normal(*rx_result, outputs.ble_session != 0);
 	}
 	int tx_result = lora_recv_async(radio, NULL, NULL);
@@ -444,17 +477,21 @@ static void send_request(struct console_outputs outputs, const uint8_t *target, 
 		tx_result = lora_send(radio, frame, size);
 	}
 	exchange.tx_ms = k_uptime_get();
-	exchange.next_tx_ms = exchange.tx_ms + 60000;
+	exchange.next_tx_ms = exchange.tx_ms + TX_COOLDOWN_MS;
 	*rx_result = board_radio_tx_path(false);
 	if (*rx_result == 0) {
 		*rx_result = lora_recv_async(radio, receive_frame, NULL);
 	}
 	if (tx_result == 0 && *rx_result == 0) {
 		exchange.kind = target != NULL ? EXCHANGE_PING : EXCHANGE_DISCOVER;
+		exchange.tracked = tracked;
 		exchange.tag = tag;
 		exchange.replies = 0;
 		exchange.until_ms = exchange.tx_ms + (target != NULL ? 10000 : 25000);
 		set_feedback(target != NULL ? "Ping waiting" : "Discovering");
+		if (tracked) {
+			tracker.sent++;
+		}
 	} else {
 		finish_exchange();
 		set_feedback("Radio error");
@@ -475,7 +512,54 @@ static void start_ping(struct console_outputs outputs, const struct meshcore_adv
 
 	bin2hex(node->key, sizeof(node->key), key, sizeof(key));
 	output_printf(outputs, "ping_target node=%s via=%s\n", key, source);
-	send_request(outputs, node->key, rx_result);
+	send_request(outputs, node->key, rx_result, false);
+}
+
+static int64_t next_tracker_ping(void)
+{
+	return MAX(tracker.next_ping_ms, next_tx_allowed());
+}
+
+static void start_tracker(struct console_outputs outputs, const struct meshcore_advert *node)
+{
+	char key[2 * MESHCORE_KEY_BYTES + 1];
+
+	tracker.enabled = true;
+	tracker.sent = 0;
+	tracker.replies = 0;
+	tracker.next_ping_ms = k_uptime_get();
+	memcpy(tracker.key, node->key, sizeof(tracker.key));
+	snprintk(tracker.name, sizeof(tracker.name), "%s", node->name);
+	bin2hex(tracker.key, sizeof(tracker.key), key, sizeof(key));
+	output_printf(outputs, "tracker_start node=%s interval_ms=%u cooldown_ms=%u\n",
+		      key, TRACK_INTERVAL_MS, TX_COOLDOWN_MS);
+	return_to_normal(PAGE_TRACKER);
+}
+
+static void stop_tracker(struct console_outputs outputs)
+{
+	if (tracker.enabled) {
+		tracker.enabled = false;
+		exchange.tracked = false;
+		output_printf(outputs, "tracker_stop sent=%u replies=%u\n", tracker.sent, tracker.replies);
+		set_feedback("Tracker stopped");
+	}
+}
+
+static void service_tracker(struct console_outputs outputs, int *rx_result)
+{
+	if (!tracker.enabled || *rx_result != 0 || exchange.kind != EXCHANGE_IDLE ||
+	    (ui.page == PAGE_TRACKER && atomic_get(&button_held)) ||
+	    k_uptime_get() < next_tracker_ping()) {
+		return;
+	}
+	char key[2 * MESHCORE_KEY_BYTES + 1];
+
+	tracker.next_ping_ms = k_uptime_get() + TRACK_INTERVAL_MS;
+	bin2hex(tracker.key, sizeof(tracker.key), key, sizeof(key));
+	output_printf(outputs, "ping_target node=%s via=tracker t_ms=%lld\n",
+		      key, (long long)k_uptime_get());
+	send_request(outputs, tracker.key, rx_result, true);
 }
 
 static struct survey_state survey_snapshot(void)
@@ -648,7 +732,7 @@ static void process_command(struct console_outputs outputs, char *text, int *rx_
 	} else if (*argument != '\0') {
 		output_line(outputs, "command error=unexpected-argument\n");
 	} else if (strcmp(text, "discover") == 0) {
-		send_request(outputs, NULL, rx_result);
+		send_request(outputs, NULL, rx_result, false);
 	} else if (strcmp(text, "gps") == 0) {
 		print_gps(outputs);
 	} else if (strcmp(text, "nodes") == 0) {
@@ -663,10 +747,15 @@ static void process_command(struct console_outputs outputs, char *text, int *rx_
 		}
 	} else if (strcmp(text, "sleep") == 0) {
 		sleep_requested = true;
+	} else if (strcmp(text, "tracker-stop") == 0) {
+		stop_tracker(outputs);
+		if (ui.page == PAGE_TRACKER) {
+			return_to_normal(PAGE_STATUS);
+		}
 	} else {
 		output_line(outputs,
 			    "commands: discover, nodes, ping <key or name>, sleep, menu-timeout [seconds], "
-			    "gps, satellites [offset], history [after_id]\n");
+			    "gps, satellites [offset], history [after_id], tracker-stop\n");
 	}
 }
 
@@ -691,8 +780,9 @@ static void open_actions(void)
 	ui.action = ACTION_PING;
 }
 
-static void open_repeaters(void)
+static void open_repeaters(bool track)
 {
+	ui.track_selection = track;
 	ui.target_count = 0;
 	ui.target_index = 0;
 	for (size_t i = 0; i < nodes.count; ++i) {
@@ -731,6 +821,13 @@ static void process_button(enum button_action button, struct console_outputs out
 			return_to_normal(PAGE_PACKETS);
 			break;
 		case PAGE_PACKETS:
+			if (tracker.enabled) {
+				return_to_normal(PAGE_TRACKER);
+				break;
+			}
+			open_actions();
+			break;
+		case PAGE_TRACKER:
 			open_actions();
 			break;
 		case PAGE_ACTIONS:
@@ -749,11 +846,19 @@ static void process_button(enum button_action button, struct console_outputs out
 	case PAGE_ACTIONS:
 		switch (ui.action) {
 		case ACTION_PING:
-			open_repeaters();
+			open_repeaters(false);
+			break;
+		case ACTION_TRACK:
+			if (tracker.enabled) {
+				stop_tracker(outputs);
+				return_to_normal(PAGE_STATUS);
+			} else {
+				open_repeaters(true);
+			}
 			break;
 		case ACTION_DISCOVER:
 			output_line(outputs, "discover_start via=button\n");
-			send_request(outputs, NULL, rx_result);
+			send_request(outputs, NULL, rx_result, false);
 			break;
 		case ACTION_SLEEP:
 			return_to_normal(PAGE_STATUS);
@@ -777,7 +882,11 @@ static void process_button(enum button_action button, struct console_outputs out
 		const struct meshcore_advert *node = repeater_at(ui.target_index);
 
 		if (node != NULL) {
-			start_ping(outputs, node, "button", rx_result);
+			if (ui.track_selection) {
+				start_tracker(outputs, node);
+			} else {
+				start_ping(outputs, node, "button", rx_result);
+			}
 		} else {
 			ui.page = PAGE_REPEATERS;
 			set_feedback("Node expired");
@@ -787,6 +896,10 @@ static void process_button(enum button_action button, struct console_outputs out
 	}
 	case PAGE_NODES:
 		open_actions();
+		break;
+	case PAGE_TRACKER:
+		stop_tracker(outputs);
+		return_to_normal(PAGE_STATUS);
 		break;
 	case PAGE_STATUS:
 	case PAGE_GPS:
@@ -1098,6 +1211,8 @@ static int show_normal_page(const struct survey_state *status, const char *gnss,
 		return show_satellite();
 	case PAGE_PACKETS:
 		return show_packets(status);
+	case PAGE_TRACKER:
+		return show_tracker(radio_result);
 	case PAGE_STATUS:
 		return show_status(status, gnss, radio_result, ble_streaming);
 	default:
@@ -1146,6 +1261,39 @@ static void field_header(const char *title, const char *detail)
 	field_text(80, 2, detail, FIELD_AMBER, true);
 }
 
+static int show_tracker(int radio_result)
+{
+	char key[2 * MESHCORE_KEY_BYTES + 1], target[20], progress[24], hint[20], signal[21];
+	const int64_t remaining = next_tracker_ping() - k_uptime_get();
+
+	bin2hex(tracker.key, sizeof(tracker.key), key, sizeof(key));
+	snprintk(target, sizeof(target), "%.11s %.6s", tracker.name[0] ? tracker.name : "Repeater", key);
+	if (radio_result != 0) {
+		snprintk(progress, sizeof(progress), "Radio unavailable");
+	} else if (exchange.tracked) {
+		snprintk(progress, sizeof(progress), "Waiting for reply");
+	} else if (remaining > 0) {
+		snprintk(progress, sizeof(progress), "Next ping in %u s",
+			 DIV_ROUND_UP((uint32_t)remaining, 1000U));
+	} else {
+		snprintk(progress, sizeof(progress), "Waiting for radio");
+	}
+	if (tracker.replies > 0) {
+		snprintk(signal, sizeof(signal), "%d dBm / %d dB", tracker.last_rssi, tracker.last_snr);
+	} else {
+		snprintk(signal, sizeof(signal), "No replies yet");
+	}
+	field_header("Tracker", "");
+	field_text(118, 2, "ON", FIELD_GREEN, true);
+	field_text(5, 19, target, FIELD_TEXT, true);
+	field_text(5, 33, progress, FIELD_AMBER, true);
+	field_text(5, 47, signal, tracker.replies > 0 ? FIELD_GREEN : FIELD_MUTED, true);
+	field_fill(0, 63, FIELD_WIDTH, 17, FIELD_BAR);
+	format_hold_hint(hint, "Tap menu / Hold off", "Release to stop");
+	field_text(5, 66, hint, atomic_get(&button_confirmed) ? FIELD_GREEN : FIELD_MUTED, true);
+	return field_present(screen);
+}
+
 static void field_menu_row(size_t row, const char *label, bool selected)
 {
 	const unsigned int y = 18 + row * 14;
@@ -1163,6 +1311,7 @@ static int show_action_page(void)
 	static const char *const labels[ACTION_COUNT] = {
 		[ACTION_DISCOVER] = "Discover",
 		[ACTION_PING] = "Ping repeater",
+		[ACTION_TRACK] = "Track repeater",
 		[ACTION_SLEEP] = "Sleep",
 		[ACTION_BACK] = "Back to Nodes",
 	};
@@ -1171,13 +1320,16 @@ static int show_action_page(void)
 	format_cooldown(countdown, k_uptime_get());
 	if (ui.page == PAGE_ACTIONS) {
 		const size_t selected = ui.action;
-		const size_t first = selected > 1 ? 1 : 0;
+		const size_t first = selected > 0 ? MIN(selected - 1, ACTION_COUNT - 3) : 0;
 
 		field_header("Actions", countdown);
 		for (size_t row = 0; row < 3; ++row) {
 			const size_t index = first + row;
 
-			field_menu_row(row, labels[index], index == selected);
+			const char *label = index == ACTION_TRACK && tracker.enabled ?
+				"Stop tracker" : labels[index];
+
+			field_menu_row(row, label, index == selected);
 		}
 		format_hold_hint(hint, "Tap next / Hold OK", "Release to select");
 	} else if (ui.page == PAGE_REPEATERS) {
@@ -1215,7 +1367,7 @@ static int show_action_page(void)
 	} else {
 		const struct meshcore_advert *node = repeater_at(ui.target_index);
 
-		field_header("Ping?", countdown);
+		field_header(ui.track_selection ? "Track?" : "Ping?", countdown);
 		if (node != NULL) {
 			char key[2 * MESHCORE_KEY_BYTES + 1];
 			char fingerprint[20];
@@ -1224,7 +1376,11 @@ static int show_action_page(void)
 			snprintk(fingerprint, sizeof(fingerprint), "%.8s..%.6s", key, key + 58);
 			field_text(5, 21, node->name[0] ? node->name : "Unnamed repeater", FIELD_TEXT, true);
 			field_text(5, 37, fingerprint, FIELD_ACCENT, true);
-			format_hold_hint(hint, "Tap back / Hold TX", "Release to ping");
+			if (ui.track_selection) {
+				format_hold_hint(hint, "Tap back / Hold ON", "Release to track");
+			} else {
+				format_hold_hint(hint, "Tap back / Hold TX", "Release to ping");
+			}
 		} else {
 			field_text(5, 21, "No longer heard", FIELD_AMBER, true);
 			snprintk(hint, sizeof(hint), "Tap to go back");
@@ -1349,9 +1505,10 @@ int main(void)
 			process_button(button, outputs, &rx_result);
 		}
 		const bool held = atomic_get(&button_held) != 0;
+		const bool hold_hint = on_action_page() || ui.page == PAGE_TRACKER;
 		check_menu_timeout(now_ms, raw_activity, held);
 		const bool refresh = pairing_changed ||
-			(passkey < 0 && (ui.dirty || (raw_activity && on_action_page()))) ||
+			(passkey < 0 && (ui.dirty || (raw_activity && hold_hint))) ||
 			(now_ms >= next_screen_ms && (passkey < 0 || screen_result != 0));
 		const int radio_result = config_result == 0 ? rx_result : config_result;
 
@@ -1360,7 +1517,7 @@ int main(void)
 			const char *const gnss = gps_status(&status, k_uptime_get());
 
 			if (refresh) {
-				next_screen_ms = now_ms + (passkey < 0 && on_action_page() && held ? 100 : 1000);
+				next_screen_ms = now_ms + (passkey < 0 && hold_hint && held ? 100 : 1000);
 				const int previous_screen_result = screen_result;
 
 				if (passkey < 0) {
@@ -1393,11 +1550,12 @@ int main(void)
 			if (console_open && (new_listener || now_ms >= next_status_ms)) {
 				next_status_ms = now_ms + 5000;
 				output_printf(outputs,
-					      "Mesh-Finder stage=6 mode=on-demand t_ms=%lld ready=%d config=%d rx=%d"
+					      "Mesh-Finder stage=6 mode=%s t_ms=%lld ready=%d config=%d rx=%d"
 					      " frames=%u tagged=%u gnss=%s gnss_updates=%u sats=%u"
 					      " screen=%d console_drops=%ld nodes=%u advert_drops=%ld rejected_adverts=%u"
 					      " ble=%d ble_drops=%ld command_drops=%ld controls=picker menu_timeout_s=%u\n",
-					      (long long)now_ms, radio_ready, config_result, rx_result,
+					      tracker.enabled ? "tracker" : "on-demand", (long long)now_ms,
+					      radio_ready, config_result, rx_result,
 					      status.latest_packet.number, status.tagged_packets, gnss,
 					      status.gnss_updates, status.latest_fix.satellites,
 					      screen_result, (long)atomic_get(&console_drops),
@@ -1431,8 +1589,14 @@ int main(void)
 		}
 		if (sleep_requested) {
 			sleep_requested = false;
+			stop_tracker(outputs);
+			if (ui.page == PAGE_TRACKER) {
+				return_to_normal(PAGE_STATUS);
+			}
 			put_to_sleep(outputs, screen_init == 0);
 			next_screen_ms = 0;
+		} else {
+			service_tracker(outputs, &rx_result);
 		}
 		previous = outputs;
 		if (!ui.dirty || ble_console_passkey() >= 0) {

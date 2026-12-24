@@ -16,11 +16,15 @@ The GPS pages report the existing receiver's output. A fix is still required to 
 | Screen | Tap USER | Hold USER and release |
 | --- | --- | --- |
 | Nodes | Next status page | Open **Actions** with **Ping repeater** highlighted |
-| Actions | Move through **Discover**, **Ping repeater**, **Sleep**, and **Back to Nodes** | Run or open the highlighted action |
+| Actions | Move through **Discover**, **Ping repeater**, **Track repeater**, **Sleep**, and **Back to Nodes** | Run or open the highlighted action |
 | Repeaters | Move through the list or highlight **Back to Actions** | Open the highlighted repeater's confirmation screen or go back |
 | Ping confirmation | Cancel and return to the same selection | Send a ping to the displayed repeater |
+| Track confirmation | Cancel and return to the same selection | Start tracking the displayed repeater |
+| Tracker | Open Actions | Stop the tracker |
 
 Wait for the prompt to change before releasing a hold. The repeater list shows three rows at a time with a cyan highlight, visible key prefixes, and a list position when the radio is ready. The confirmation screen includes the repeater name and a longer key fingerprint. Its selection stays tied to the full key as new adverts reorder the Nodes list. Amber marks TX cooldown and green marks a completed hold. Idle action screens return to the last status page after 10 seconds by default. Change the timeout from Bluetooth with `menu-timeout <seconds>`.
+
+The Tracker page shows the chosen repeater, time to the next eligible ping, and the most recent matched reply's RSSI and SNR. The first ping can send as soon as the radio is eligible. The tracker requests a 10-second interval, subject to the shared 60-second cooldown after transmission and the receive guard. Expect at least 60 seconds between actual transmissions with this profile. Tracking continues while browsing other pages or with Bluetooth disconnected. Stop it by holding USER on Tracker, choosing **Stop tracker** in Actions, or sending `tracker-stop` over Bluetooth. Sleep and reboot end the tracking session. Replies use the same persistent history as manual pings.
 
 ## Bluetooth and USB serial
 
@@ -49,7 +53,10 @@ The 64 KiB survey partition spans `0xc0000–0xcffff`. It sits outside the linke
 3. Receive several LoRa frames. Send `history` and keep the first page and its cursor. If the T096 has a fix, check that a tagged record has a matching `history_fix` line. An RF-only record is enough to test persistence.
 4. Connect USB serial and run `history` there. Check the same record IDs and metrics. Sleep and wake or reboot the T096, then run `history` again. Check that new records continue from the earlier IDs.
 5. Hold USER from Nodes and open the repeater list. With multiple repeaters, check the selection highlight, key prefixes, and wraparound. Open a confirmation page and tap to cancel. Confirm a known target and compare its displayed key with the Bluetooth `ping_target` entry.
-6. Add the results to the local field log.
+6. Choose **Track repeater** and confirm a known target. Capture two `ping_target ... via=tracker t_ms=...` lines with the same key and at least 60 seconds between transmissions. Check the countdown, matched reply metrics, and history. Stop during the next countdown and verify that no further tracker pings are sent. Check that sleep and wake end the session.
+7. Add the results to the local field log.
+
+The workspace console file currently contains the test prompts only. Stage 6T remains open pending the hardware capture.
 
 ## Build and verification
 
@@ -58,3 +65,5 @@ The standalone firmware builds for `heltec_t096` with pinned nRF Connect SDK v3.
 The original Stage 6 build used 245,008 bytes of application flash and 85,700 bytes of RAM. Its UF2 SHA-256 was `a9ce367786a9d53d01ded10e08330a8c9401d8d1c90d16780815320f8cde0644`.
 
 The color UI build uses the T096's native ST7735 RGB565 display driver and Zephyr font assets. Host checks covered three repeater rows, selection identity after node reordering, cancel and Back navigation, idle return, and RGB565 frame bounds. The build used 245,068 bytes of application flash and 118,276 bytes of RAM. The 490,496-byte UF2 matches the application HEX and writes to `0x26000–0x61dff`, below the survey partition. SHA-256 is `f8bce3989a3921634262b13d73dfb06518726bb0f9d08f9af998dc342963ed43`. Physical TFT colors and USB export await Stage 6T.
+
+The current tracker build uses 246,588 bytes of application flash and 118,340 bytes of RAM. The 493,568-byte UF2 matches the application HEX and writes to `0x26000–0x623ff`, below the survey partition. SHA-256 is `58b13e692ed964e8398fcf6f2739d18a25406c4d75e4953600b7ec164bfb3336`. Sanitized host checks covered tracker selection, cancellation, target retention across table reordering and eviction, 10-second retry timing, shared transmit cooldown, receive guard, and stop.

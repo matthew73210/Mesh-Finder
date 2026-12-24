@@ -32,6 +32,8 @@ The operator confirmed the action-page rotation and hold prompt work and closed 
 
 Check the color repeater picker with several targets. Verify readable highlights, matching keys, cancel, and confirmation. Check the GPS, satellite, and packet pages. Compare committed record IDs and metrics over Bluetooth and USB serial before and after sleep/wake or reboot. Check cursor pagination and record GPS-tagged samples if the receiver obtains a fix. Stage 6T hardware results are pending. [Stage 6T procedure](../docs/stage-6-history.md#stage-6t-test)
 
+Run the tracker against one known repeater. Compare the countdown with the console transmit timestamps, verify that tracking uses the same full key and shared 60-second cooldown, and find the matched replies in history. Stop during a countdown and confirm no further pings. Verify tracking is off after sleep and wake.
+
 ## Prototype evidence and later tests
 
 Stages 0 and 1 validated documentation, repository metadata, and source evidence. Stage 2 completed the reference and standalone builds, static receive-only checks, and host mock checks. See the [Stage 2 build record](../docs/stage-2-build.md). For future runs, record the commit, test conditions, results, and failures. For hardware runs, also record the board revision, firmware versions, regional configuration, and radio gain settings.

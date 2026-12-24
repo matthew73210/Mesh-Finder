@@ -19,7 +19,8 @@
    - [x] Put Discover, Ping, and Sleep in the regular page rotation and show the two-second hold and release prompt. Keep the configurable inactivity timeout, automatic action return, and TX countdown.
 6. [x] Persistent measurement storage, GPS and packet pages, and Bluetooth history export. [Stage 6 build record](../docs/stage-6-history.md)
    - [x] Add a color repeater picker with confirmation and read-only USB history export.
-   - [ ] **Stage 6T — screen readability, repeater selection, USB export, GPS pages, and persistence across restart.**
+   - [x] Add single-repeater tracking with an on-device countdown, shared TX limits, and explicit stop.
+   - [ ] **Stage 6T — screen readability, repeater selection and tracking, USB export, GPS pages, and persistence across restart.**
 7. [ ] Mathematical localisation algorithm.
 8. [ ] On-device user interface, including packet detail and satellite information screens.
 9. [ ] Hardware validation and field testing.
