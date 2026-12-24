@@ -40,6 +40,8 @@ Compare Mesh-Finder and a working reference on the same T096 in the same orienta
 
 For the reference startup UF2, confirm `gnss_start profile=zephcore-fixed-rail rc=0 uart_ready=1` both at boot and after USER wake. Check that `gps` updates advance and record the time to the first valid fix.
 
+The reference startup capture verified the rail/reset startup and advancing GNSS updates. Acquisition failed in that run. Use the USB-only comparison build with the same power, orientation, location and restart conditions. Require `park_rc=0` and compare the satellite signal strengths and fix result. [Comparison procedure](../docs/stage-6-gnss.md#usb-only-comparison-build)
+
 ## Prototype evidence and later tests
 
 Stages 0 and 1 validated documentation, repository metadata, and source evidence. Stage 2 completed the reference and standalone builds, static receive-only checks, and host mock checks. See the [Stage 2 build record](../docs/stage-2-build.md). For future runs, record the commit, test conditions, results, and failures. For hardware runs, also record the board revision, firmware versions, regional configuration, and radio gain settings.

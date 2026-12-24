@@ -1432,6 +1432,14 @@ static int show_action_page(void)
 	return field_present(screen);
 }
 
+static bool usb_console_open(void)
+{
+	uint32_t dtr = 0;
+
+	return device_is_ready(console) &&
+		uart_line_ctrl_get(console, UART_LINE_CTRL_DTR, &dtr) == 0 && dtr != 0;
+}
+
 static void process_usb(bool open, bool was_open, int *rx_result)
 {
 	static struct command_line line;
@@ -1489,8 +1497,39 @@ static void put_to_sleep(struct console_outputs outputs, bool screen_ready)
 	board_power_off();
 }
 
+static void run_gnss_quiet(void)
+{
+	const int park_result = board_park_rf_display();
+	const struct console_outputs outputs = {.usb = true};
+	int rx_result = -ENOTSUP;
+	bool previous = false;
+	int64_t next_report = 0;
+
+	gnss_start_status = board_gnss_start();
+	storage_status = -ENOTSUP;
+	while (true) {
+		const bool open = usb_console_open();
+		const int64_t now = k_uptime_get();
+
+		if (open && (!previous || now >= next_report)) {
+			output_printf(outputs, "Mesh-Finder stage=6.2 mode=gnss-quiet park_rc=%d t_ms=%lld\n",
+				      park_result, (long long)now);
+			print_gps(outputs);
+			print_satellites(outputs, 0);
+			next_report = now + 15000;
+		}
+		process_usb(open, previous, &rx_result);
+		previous = open;
+		k_sleep(K_MSEC(25));
+	}
+}
+
 int main(void)
 {
+	if (IS_ENABLED(CONFIG_MESH_FINDER_GNSS_QUIET)) {
+		run_gnss_quiet();
+		return 0;
+	}
 	gnss_start_status = board_gnss_start();
 	storage_status = history_open();
 	int config_result = -ENODEV;
@@ -1517,10 +1556,8 @@ int main(void)
 
 	while (true) {
 		const int64_t now_ms = k_uptime_get();
-		uint32_t dtr = 0;
 		const struct console_outputs outputs = {
-			.usb = device_is_ready(console) &&
-				uart_line_ctrl_get(console, UART_LINE_CTRL_DTR, &dtr) == 0 && dtr != 0,
+			.usb = usb_console_open(),
 			.ble_session = ble_console_session(),
 		};
 		const bool console_open = outputs.usb || outputs.ble_session != 0;

@@ -39,6 +39,9 @@ Stage 4T reported continuous GNSS updates, zero satellites, and no fix after 10 
 - [x] Compare Mesh-Finder GNSS source with pinned MeshCore, ZephCore, and the Heltec schematic.
 - [x] Document what the UC6580 searches for, how it can reuse orbital data, and how the T096 powers the backup pin.
 - [x] Adapt the pinned ZephCore T096 rail and 10 ms settle interval and build a comparison UF2.
+- [x] Capture the reference startup result. Rail/reset setup passed and GNSS acquisition still failed.
+- [x] Build a USB-only diagnostic image that parks the other board subsystems before releasing GNSS reset.
+- [ ] Compare the USB-only diagnostic against the reference startup image in matched conditions.
 - [ ] Compare verified cold starts and immediate restarts with a working reference.
 - [ ] Read the enabled constellation and frequency mask and capture any ephemeris diagnostics.
 - [ ] Obtain paired raw NMEA runs and isolate power-up timing or RF variables.

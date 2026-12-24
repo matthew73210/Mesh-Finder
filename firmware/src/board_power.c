@@ -103,15 +103,22 @@ int board_arm_wake(void)
 	return gpio_pin_interrupt_configure_dt(&button, GPIO_INT_LEVEL_ACTIVE);
 }
 
+int board_park_rf_display(void)
+{
+	const int radio = gpio_pin_configure_dt(&radio_reset, GPIO_OUTPUT_ACTIVE);
+	const int fem = gpio_pin_set_dt(&fem_supply, 0);
+	const int panel = gpio_pin_set_dt(&panel_supply, 0);
+
+	return radio != 0 ? radio : (fem != 0 ? fem : panel);
+}
+
 void board_power_off(void)
 {
 	gpio_pin_set_dt(&battery_divider, 0);
-	gpio_pin_configure_dt(&radio_reset, GPIO_OUTPUT_ACTIVE);
-	gpio_pin_set_dt(&fem_supply, 0);
+	board_park_rf_display();
 	gpio_pin_set_dt(&gnss_reset, 1);
 	if (device_is_ready(gnss_power)) {
 		regulator_disable(gnss_power);
 	}
-	gpio_pin_set_dt(&panel_supply, 0);
 	sys_poweroff();
 }
