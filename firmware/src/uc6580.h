@@ -14,6 +14,8 @@ struct uc6580_report {
 	uint32_t gga, gga_fix, rmc, rmc_fix, gsa, gsv, txt;
 	uint32_t checksum_errors, parse_errors, paired, gga_only, conflicting, fail_replies;
 	uint32_t ephemeris_ms;
+	uint32_t nav_period_ms, observed_period_ms, requested_period_ms;
+	uint32_t command_tx_errors;
 	int gga_quality;
 	int ephemeris_level;
 	char rmc_status;

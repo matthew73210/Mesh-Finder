@@ -1,4 +1,5 @@
 #include <errno.h>
+#include <math.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -24,6 +25,7 @@
 #include "satellites.h"
 #include "uc6580.h"
 #include "field_display.h"
+#include "tracker_position.h"
 
 static const struct device *const radio = DEVICE_DT_GET(DT_ALIAS(lora0));
 static const struct device *const gps = DEVICE_DT_GET(DT_ALIAS(survey_gnss));
@@ -65,10 +67,8 @@ static int gnss_start_status;
 
 enum screen_page {
 	PAGE_NODES, PAGE_STATUS, PAGE_GPS, PAGE_POSITION, PAGE_MOTION,
-	PAGE_SATELLITES, PAGE_PACKETS, PAGE_TRACKER, PAGE_ACTIONS, PAGE_REPEATERS, PAGE_CONFIRM
-};
-enum field_action {
-	ACTION_DISCOVER, ACTION_PING, ACTION_TRACK, ACTION_SLEEP, ACTION_BACK, ACTION_COUNT
+	PAGE_SATELLITES, PAGE_PACKETS, PAGE_DISCOVER, PAGE_PING, PAGE_TRACK, PAGE_SLEEP,
+	PAGE_TRACKER, PAGE_TRACK_MAP, PAGE_REPEATERS, PAGE_CONFIRM
 };
 enum button_action { BUTTON_NEXT, BUTTON_SELECT };
 
@@ -85,7 +85,6 @@ static atomic_t button_confirmed;
 static struct {
 	enum screen_page page;
 	enum screen_page normal_page;
-	enum field_action action;
 	bool track_selection;
 	size_t target_count;
 	size_t target_index;
@@ -102,6 +101,10 @@ static struct {
 struct console_outputs;
 static int show_normal(int radio_result, bool ble_streaming);
 static int show_tracker(int radio_result);
+static int show_track_map(const struct survey_fix *fix, const char *gnss);
+static int show_action_page(void);
+static void format_hold_hint(char hint[20], const char *idle, const char *ready);
+static void draw_hold_footer(const char *idle, const char *ready);
 static const char *gps_status(const struct survey_state *status, int64_t now_ms);
 
 enum exchange_kind { EXCHANGE_IDLE, EXCHANGE_DISCOVER, EXCHANGE_PING };
@@ -127,6 +130,7 @@ static struct {
 	uint32_t replies;
 	int last_rssi;
 	int last_snr;
+	struct track_position position;
 } tracker;
 
 static void page_button(struct input_event *event, void *user_data)
@@ -272,9 +276,9 @@ static void set_feedback(const char *text)
 	ui.dirty = true;
 }
 
-static bool on_action_page(void)
+static bool in_target_picker(void)
 {
-	return ui.page == PAGE_ACTIONS || ui.page == PAGE_REPEATERS || ui.page == PAGE_CONFIRM;
+	return ui.page == PAGE_REPEATERS || ui.page == PAGE_CONFIRM;
 }
 
 static void reset_menu_timer(int64_t now)
@@ -291,7 +295,7 @@ static void return_to_normal(enum screen_page page)
 
 static void check_menu_timeout(int64_t now, bool activity, bool held)
 {
-	if (!on_action_page()) {
+	if (!in_target_picker()) {
 		return;
 	}
 	if (activity) {
@@ -350,6 +354,7 @@ static void process_active_reply(struct console_outputs outputs, const struct re
 			tracker.replies++;
 			tracker.last_rssi = frame->packet.rssi_dbm;
 			tracker.last_snr = frame->packet.snr_db;
+			track_record(&tracker.position, &frame->packet);
 		}
 		set_feedback("Ping reply");
 		finish_exchange();
@@ -524,6 +529,7 @@ static void start_tracker(struct console_outputs outputs, const struct meshcore_
 	tracker.enabled = true;
 	tracker.sent = 0;
 	tracker.replies = 0;
+	tracker.position = (struct track_position){0};
 	tracker.next_ping_ms = k_uptime_get();
 	memcpy(tracker.key, node->key, sizeof(tracker.key));
 	snprintk(tracker.name, sizeof(tracker.name), "%s", node->name);
@@ -545,7 +551,7 @@ static void stop_tracker(struct console_outputs outputs)
 static void service_tracker(struct console_outputs outputs, int *rx_result)
 {
 	if (!tracker.enabled || *rx_result != 0 || exchange.kind != EXCHANGE_IDLE ||
-	    (ui.page == PAGE_TRACKER && atomic_get(&button_held)) ||
+	    ((ui.page == PAGE_TRACKER || ui.page == PAGE_TRACK_MAP) && atomic_get(&button_held)) ||
 	    k_uptime_get() < next_tracker_ping()) {
 		return;
 	}
@@ -673,6 +679,9 @@ static void print_gnss_report(struct console_outputs outputs)
 		      receiver.rmc_fix, receiver.rmc_status ? receiver.rmc_status : '-',
 		      receiver.gsa, receiver.gsv, receiver.txt, receiver.checksum_errors,
 		      receiver.parse_errors, receiver.paired, receiver.gga_only, receiver.conflicting);
+	output_printf(outputs, "gnss_rate requested_ms=%u readback_ms=%u observed_ms=%u tx_errors=%u\n",
+		      receiver.requested_period_ms, receiver.nav_period_ms, receiver.observed_period_ms,
+		      receiver.command_tx_errors);
 	if (receiver.ephemeris_level >= 0) {
 		output_printf(outputs, "gnss_ephemeris level=%d age_ms=%u\n", receiver.ephemeris_level,
 			      k_uptime_get_32() - receiver.ephemeris_ms);
@@ -706,6 +715,64 @@ static void print_gnss_trace(struct console_outputs outputs)
 	output_printf(outputs, "gnss_raw_end lines=%u\n", (unsigned int)count);
 }
 
+static bool course_available(const struct survey_fix *fix)
+{
+	/* A single-antenna GNSS course is a direction of travel. */
+	return fix->speed_mm_s != UINT32_MAX && fix->speed_mm_s >= 600U &&
+		fix->bearing_mdeg < 360000U;
+}
+
+struct track_navigation {
+	struct track_point offset;
+	float distance;
+	int bearing;
+	int relative;
+	bool available;
+	bool relative_known;
+};
+
+static struct track_navigation tracker_navigation(const struct survey_fix *fix, bool fresh)
+{
+	const struct track_position *track = &tracker.position;
+	struct track_navigation nav = {0};
+
+	if (!fresh || !track->estimated || k_uptime_get() - track->last_sample_ms > 300000) {
+		return nav;
+	}
+	const struct track_point own = track_project(track, fix);
+
+	nav.available = true;
+	nav.offset.east = track->estimate.east - own.east;
+	nav.offset.north = track->estimate.north - own.north;
+	nav.distance = hypotf(nav.offset.east, nav.offset.north);
+	nav.bearing = ((int)lroundf(atan2f(nav.offset.east, nav.offset.north) * 57.2957795f) + 360) % 360;
+	nav.relative_known = course_available(fix) && nav.distance >= 5;
+	if (nav.relative_known) {
+		nav.relative = (nav.bearing - (int)((fix->bearing_mdeg + 500U) / 1000U) + 540) % 360 - 180;
+	}
+	return nav;
+}
+
+static void print_tracker_position(struct console_outputs outputs)
+{
+	if (!tracker.enabled) {
+		return;
+	}
+	const struct survey_state status = survey_snapshot();
+	const bool fresh = survey_fix_state(&status, k_uptime_get()) == FIX_FRESH;
+	const struct track_navigation nav = tracker_navigation(&status.latest_fix, fresh);
+
+	output_printf(outputs,
+		      "track_map samples=%u replies=%u fix=%d estimate=%d distance_m=%d bearing_deg=%d "
+		      "relative_known=%d relative_deg=%d spread_m=%d east_m=%d north_m=%d\n",
+		      tracker.position.count, tracker.replies, fresh, nav.available,
+		      nav.available ? (int)lroundf(nav.distance) : -1,
+		      nav.available && nav.distance >= 5 ? nav.bearing : -1,
+		      nav.relative_known, nav.relative,
+		      nav.available ? (int)ceilf(tracker.position.error_m) : -1,
+		      (int)lroundf(nav.offset.east), (int)lroundf(nav.offset.north));
+}
+
 static void print_gps(struct console_outputs outputs)
 {
 	const struct survey_state status = survey_snapshot();
@@ -730,10 +797,12 @@ static void print_gps(struct console_outputs outputs)
 	if (fresh) {
 		output_printf(outputs,
 			      "gps_position lat_ndeg=%lld lon_ndeg=%lld altitude_mm=%d geoid_mm=%d "
-			      "speed_mm_s=%u bearing_mdeg=%u utc_date=%02u-%02u-%02u utc_ms=%u rmc_fields=%d\n",
+			      "speed_mm_s=%d bearing_mdeg=%d cog_valid=%d utc_date=%02u-%02u-%02u utc_ms=%u rmc_fields=%d\n",
 			      (long long)fix->latitude_ndeg, (long long)fix->longitude_ndeg,
-			      fix->altitude_mm, fix->geoid_mm, fix->speed_mm_s, fix->bearing_mdeg,
-			      fix->utc_year, fix->utc_month, fix->utc_day, fix->utc_ms_of_day,
+			      fix->altitude_mm, fix->geoid_mm,
+			      fix->speed_mm_s == UINT32_MAX ? -1 : (int)fix->speed_mm_s,
+			      fix->bearing_mdeg == UINT32_MAX ? -1 : (int)fix->bearing_mdeg,
+			      course_available(fix), fix->utc_year, fix->utc_month, fix->utc_day, fix->utc_ms_of_day,
 			      fix->utc_day != 0);
 	}
 }
@@ -849,7 +918,7 @@ static void service_data_export(struct console_outputs connected)
 		data_export.active = false;
 		return;
 	}
-	if (now < data_export.next_ms || (outputs.ble_session != 0 && !ble_console_has_room(12))) {
+	if (now < data_export.next_ms || (outputs.ble_session != 0 && !ble_console_has_room(16))) {
 		return;
 	}
 	/* Leave time for the transport to drain and the main loop to store new packets. */
@@ -862,6 +931,7 @@ static void service_data_export(struct console_outputs connected)
 			      (unsigned int)data_export.nodes.count, (unsigned int)data_export.trace_count);
 		print_gps(outputs);
 		print_gnss_report(outputs);
+		print_tracker_position(outputs);
 		const int battery_mv = board_battery_mv();
 
 		if (battery_mv > 0) {
@@ -979,7 +1049,7 @@ static void process_command(struct console_outputs outputs, char *text, int *rx_
 				return;
 			}
 			ui.menu_timeout_s = (unsigned int)seconds;
-			if (on_action_page()) {
+			if (in_target_picker()) {
 				reset_menu_timer(k_uptime_get());
 			}
 		}
@@ -1001,7 +1071,7 @@ static void process_command(struct console_outputs outputs, char *text, int *rx_
 		sleep_requested = true;
 	} else if (strcmp(text, "tracker-stop") == 0) {
 		stop_tracker(outputs);
-		if (ui.page == PAGE_TRACKER) {
+		if (ui.page == PAGE_TRACKER || ui.page == PAGE_TRACK_MAP) {
 			return_to_normal(PAGE_STATUS);
 		}
 	} else {
@@ -1024,12 +1094,6 @@ static const struct meshcore_advert *repeater_at(size_t index)
 		}
 	}
 	return NULL;
-}
-
-static void open_actions(void)
-{
-	ui.page = PAGE_ACTIONS;
-	ui.action = ACTION_PING;
 }
 
 static void open_repeaters(bool track)
@@ -1073,17 +1137,25 @@ static void process_button(enum button_action button, struct console_outputs out
 			return_to_normal(PAGE_PACKETS);
 			break;
 		case PAGE_PACKETS:
-			if (tracker.enabled) {
-				return_to_normal(PAGE_TRACKER);
-				break;
-			}
-			return_to_normal(PAGE_NODES);
+			return_to_normal(PAGE_DISCOVER);
+			break;
+		case PAGE_DISCOVER:
+			return_to_normal(PAGE_PING);
+			break;
+		case PAGE_PING:
+			return_to_normal(PAGE_TRACK);
+			break;
+		case PAGE_TRACK:
+			return_to_normal(tracker.enabled ? PAGE_TRACKER : PAGE_SLEEP);
 			break;
 		case PAGE_TRACKER:
-			return_to_normal(PAGE_NODES);
+			return_to_normal(PAGE_TRACK_MAP);
 			break;
-		case PAGE_ACTIONS:
-			ui.action = (ui.action + 1U) % ACTION_COUNT;
+		case PAGE_TRACK_MAP:
+			return_to_normal(PAGE_SLEEP);
+			break;
+		case PAGE_SLEEP:
+			return_to_normal(PAGE_NODES);
 			break;
 		case PAGE_REPEATERS:
 			ui.target_index = (ui.target_index + 1U) % (ui.target_count + 1U);
@@ -1095,37 +1167,27 @@ static void process_button(enum button_action button, struct console_outputs out
 		return;
 	}
 	switch (ui.page) {
-	case PAGE_ACTIONS:
-		switch (ui.action) {
-		case ACTION_PING:
-			open_repeaters(false);
-			break;
-		case ACTION_TRACK:
-			if (tracker.enabled) {
-				stop_tracker(outputs);
-				return_to_normal(PAGE_STATUS);
-			} else {
-				open_repeaters(true);
-			}
-			break;
-		case ACTION_DISCOVER:
-			output_line(outputs, "discover_start via=button\n");
-			send_request(outputs, NULL, rx_result, false);
-			break;
-		case ACTION_SLEEP:
-			return_to_normal(PAGE_STATUS);
-			sleep_requested = true;
-			break;
-		case ACTION_BACK:
-			return_to_normal(PAGE_NODES);
-			break;
-		case ACTION_COUNT:
-			break;
+	case PAGE_DISCOVER:
+		output_line(outputs, "discover_start via=button\n");
+		send_request(outputs, NULL, rx_result, false);
+		break;
+	case PAGE_PING:
+		open_repeaters(false);
+		break;
+	case PAGE_TRACK:
+		if (tracker.enabled) {
+			return_to_normal(PAGE_TRACKER);
+		} else {
+			open_repeaters(true);
 		}
+		break;
+	case PAGE_SLEEP:
+		return_to_normal(PAGE_STATUS);
+		sleep_requested = true;
 		break;
 	case PAGE_REPEATERS:
 		if (ui.target_index == ui.target_count) {
-			ui.page = PAGE_ACTIONS;
+			return_to_normal(ui.normal_page);
 		} else if (repeater_at(ui.target_index) != NULL) {
 			ui.page = PAGE_CONFIRM;
 		}
@@ -1146,13 +1208,12 @@ static void process_button(enum button_action button, struct console_outputs out
 		}
 		break;
 	}
-	case PAGE_NODES:
-		open_actions();
-		break;
 	case PAGE_TRACKER:
+	case PAGE_TRACK_MAP:
 		stop_tracker(outputs);
 		return_to_normal(PAGE_STATUS);
 		break;
+	case PAGE_NODES:
 	case PAGE_STATUS:
 	case PAGE_GPS:
 	case PAGE_POSITION:
@@ -1229,6 +1290,9 @@ static int render_lines(const char *const *lines, size_t count)
 		field_text(4, i * 16 + 2, line, color, true);
 	}
 	draw_battery();
+	if (atomic_get(&button_held) && ble_console_passkey() < 0) {
+		draw_hold_footer("", ui.page == PAGE_SATELLITES ? "Release for next" : "Release to stay");
+	}
 	return field_present(screen);
 }
 
@@ -1395,7 +1459,7 @@ static int show_position(const struct survey_fix *fix, const char *gnss)
 
 static int show_motion(const struct survey_fix *fix, const char *gnss)
 {
-	char speed[17], course[17], geoid[17], date[17];
+	char speed[21], course[17], geoid[17], date[17];
 	const char *const lines[] = {"GPS motion", speed, course, geoid, date};
 
 	if (strcmp(gnss, "fix") != 0) {
@@ -1403,15 +1467,21 @@ static int show_motion(const struct survey_fix *fix, const char *gnss)
 
 		return render_lines(no_fix, ARRAY_SIZE(no_fix));
 	}
-	if (fix->utc_day != 0) {
-		snprintk(speed, sizeof(speed), "V %u.%u m/s", fix->speed_mm_s / 1000U,
+	if (fix->speed_mm_s != UINT32_MAX) {
+		snprintk(speed, sizeof(speed), "Speed %u.%u m/s", fix->speed_mm_s / 1000U,
 			 fix->speed_mm_s / 100U % 10U);
-		snprintk(course, sizeof(course), "C %u deg", fix->bearing_mdeg / 1000U);
+	} else {
+		snprintk(speed, sizeof(speed), "Speed --");
+	}
+	if (course_available(fix)) {
+		snprintk(course, sizeof(course), "COG %03u deg T", ((fix->bearing_mdeg + 500U) / 1000U) % 360U);
+	} else {
+		snprintk(course, sizeof(course), fix->speed_mm_s < 600U ? "Move for COG" : "COG --");
+	}
+	if (fix->utc_day != 0) {
 		snprintk(date, sizeof(date), "UTC %02u-%02u-%02u",
 			 fix->utc_year, fix->utc_month, fix->utc_day);
 	} else {
-		snprintk(speed, sizeof(speed), "V --");
-		snprintk(course, sizeof(course), "C --");
 		snprintk(date, sizeof(date), "UTC date --");
 	}
 	snprintk(geoid, sizeof(geoid), "Geoid %d m", fix->geoid_mm / 1000);
@@ -1489,6 +1559,13 @@ static int show_normal_page(const struct survey_state *status, const char *gnss,
 		return show_packets(status);
 	case PAGE_TRACKER:
 		return show_tracker(radio_result);
+	case PAGE_TRACK_MAP:
+		return show_track_map(&status->latest_fix, gnss);
+	case PAGE_DISCOVER:
+	case PAGE_PING:
+	case PAGE_TRACK:
+	case PAGE_SLEEP:
+		return show_action_page();
 	case PAGE_STATUS:
 		return show_status(status, gnss, radio_result, ble_streaming);
 	default:
@@ -1528,6 +1605,15 @@ static void format_hold_hint(char hint[20], const char *idle, const char *ready)
 	}
 }
 
+static void draw_hold_footer(const char *idle, const char *ready)
+{
+	char hint[20];
+
+	format_hold_hint(hint, idle, ready);
+	field_fill(0, 63, FIELD_WIDTH, 17, FIELD_BAR);
+	field_text(5, 66, hint, atomic_get(&button_confirmed) ? FIELD_GREEN : FIELD_MUTED, true);
+}
+
 static void field_header(const char *title, const char *detail)
 {
 	field_fill(0, 0, FIELD_WIDTH, FIELD_HEIGHT, FIELD_BG);
@@ -1540,7 +1626,7 @@ static void field_header(const char *title, const char *detail)
 
 static int show_tracker(int radio_result)
 {
-	char key[2 * MESHCORE_KEY_BYTES + 1], target[20], progress[24], hint[20], signal[21];
+	char key[2 * MESHCORE_KEY_BYTES + 1], target[20], progress[24], signal[21];
 	const int64_t remaining = next_tracker_ping() - k_uptime_get();
 
 	bin2hex(tracker.key, sizeof(tracker.key), key, sizeof(key));
@@ -1565,9 +1651,78 @@ static int show_tracker(int radio_result)
 	field_text(5, 19, target, FIELD_TEXT, true);
 	field_text(5, 33, progress, FIELD_AMBER, true);
 	field_text(5, 47, signal, tracker.replies > 0 ? FIELD_GREEN : FIELD_MUTED, true);
-	field_fill(0, 63, FIELD_WIDTH, 17, FIELD_BAR);
-	format_hold_hint(hint, "Tap next / Hold off", "Release to stop");
-	field_text(5, 66, hint, atomic_get(&button_confirmed) ? FIELD_GREEN : FIELD_MUTED, true);
+	draw_hold_footer("Tap map / Hold off", "Release to stop");
+	return field_present(screen);
+}
+
+static int show_track_map(const struct survey_fix *fix, const char *gnss)
+{
+	const bool fresh = strcmp(gnss, "fix") == 0;
+	const struct track_navigation nav = tracker_navigation(fix, fresh);
+	enum { CENTRE_X = 135, CENTRE_Y = 40, MAP_RADIUS = 19 };
+	char range[16], turn[16], course[16];
+
+	field_header("Track map", "");
+	field_text(83, 2, "N UP", FIELD_MUTED, true);
+	for (int y = -MAP_RADIUS; y <= MAP_RADIUS; y++) {
+		for (int x = -MAP_RADIUS; x <= MAP_RADIUS; x++) {
+			const int r2 = x * x + y * y;
+
+			if (r2 <= MAP_RADIUS * MAP_RADIUS && r2 >= (MAP_RADIUS - 1) * (MAP_RADIUS - 1)) {
+				field_fill(CENTRE_X + x, CENTRE_Y + y, 1, 1, FIELD_MUTED);
+			}
+		}
+	}
+	field_fill(CENTRE_X, CENTRE_Y - MAP_RADIUS - 2, 1, 4, FIELD_TEXT);
+	if (fresh) {
+		field_fill(CENTRE_X - 1, CENTRE_Y - 1, 3, 3, FIELD_ACCENT);
+	}
+	if (nav.available) {
+		const float pixels_per_m = 15.0f / fmaxf(25.0f, nav.distance);
+		const int x = CENTRE_X + (int)lroundf(nav.offset.east * pixels_per_m);
+		const int y = CENTRE_Y - (int)lroundf(nav.offset.north * pixels_per_m);
+
+		field_fill(x - 2, y - 2, 5, 5, FIELD_AMBER);
+		if (x == CENTRE_X && y == CENTRE_Y) {
+			field_fill(CENTRE_X, CENTRE_Y, 1, 1, FIELD_ACCENT);
+		}
+		if (nav.distance < 1000) {
+			snprintk(range, sizeof(range), "Est ~%u m", (unsigned int)lroundf(nav.distance));
+		} else {
+			const unsigned int hectometres = (unsigned int)lroundf(nav.distance / 100.0f);
+
+			snprintk(range, sizeof(range), "~%u.%u km", hectometres / 10U, hectometres % 10U);
+		}
+		if (nav.distance < 5) {
+			snprintk(turn, sizeof(turn), "Near estimate");
+		} else if (nav.relative_known) {
+			const int angle = abs(nav.relative);
+
+			snprintk(turn, sizeof(turn), angle < 8 ? "Ahead" : "%c %d deg",
+				 nav.relative < 0 ? 'L' : 'R', angle);
+		} else {
+			snprintk(turn, sizeof(turn), "To %03d deg T", nav.bearing);
+		}
+	} else {
+		snprintk(range, sizeof(range), "%s", fresh ? "No estimate" : "GPS no fix");
+		snprintk(turn, sizeof(turn), "Points %u", tracker.position.count);
+	}
+	if (fresh && course_available(fix)) {
+		const unsigned int degrees = ((fix->bearing_mdeg + 500U) / 1000U) % 360U;
+		const float radians = degrees * 0.017453293f;
+
+		snprintk(course, sizeof(course), "COG %03u T", degrees);
+		for (int r = 3; r <= 10; r++) {
+			field_fill(CENTRE_X + (int)lroundf(r * sinf(radians)),
+				   CENTRE_Y - (int)lroundf(r * cosf(radians)), 1, 1, FIELD_ACCENT);
+		}
+	} else {
+		snprintk(course, sizeof(course), "COG --");
+	}
+	field_text(5, 18, range, nav.available ? FIELD_AMBER : FIELD_MUTED, true);
+	field_text(5, 33, turn, FIELD_TEXT, true);
+	field_text(5, 48, course, FIELD_ACCENT, true);
+	draw_hold_footer("Tap next / Hold off", "Release to stop");
 	return field_present(screen);
 }
 
@@ -1585,13 +1740,6 @@ static void field_menu_row(size_t row, const char *label, bool selected)
 
 static int show_action_page(void)
 {
-	static const char *const labels[ACTION_COUNT] = {
-		[ACTION_DISCOVER] = "Discover",
-		[ACTION_PING] = "Ping repeater",
-		[ACTION_TRACK] = "Track repeater",
-		[ACTION_SLEEP] = "Sleep",
-		[ACTION_BACK] = "Back to Nodes",
-	};
 	char countdown[8] = "", hint[20];
 	const int64_t remaining = visible_cooldown(k_uptime_get());
 
@@ -1599,20 +1747,39 @@ static int show_action_page(void)
 		snprintk(countdown, sizeof(countdown), "TX%us",
 			 (unsigned int)MIN(99, DIV_ROUND_UP(remaining, 1000)));
 	}
-	if (ui.page == PAGE_ACTIONS) {
-		const size_t selected = ui.action;
-		const size_t first = selected > 0 ? MIN(selected - 1, ACTION_COUNT - 3) : 0;
+	if (!in_target_picker()) {
+		const char *title, *detail, *idle, *ready;
 
-		field_header("Actions", countdown);
-		for (size_t row = 0; row < 3; ++row) {
-			const size_t index = first + row;
-
-			const char *label = index == ACTION_TRACK && tracker.enabled ?
-				"Stop tracker" : labels[index];
-
-			field_menu_row(row, label, index == selected);
+		switch (ui.page) {
+		case PAGE_DISCOVER:
+			title = "Discover";
+			detail = "Find MeshCore nodes";
+			idle = "Tap next / Hold TX";
+			ready = "Release to discover";
+			break;
+		case PAGE_PING:
+			title = "Ping";
+			detail = "Choose a repeater";
+			idle = "Tap next / Hold OK";
+			ready = "Release to choose";
+			break;
+		case PAGE_TRACK:
+			title = "Track";
+			detail = tracker.enabled ? "Tracker is active" : "Ping every 20 s";
+			idle = "Tap next / Hold OK";
+			ready = "Release to open";
+			break;
+		default:
+			title = "Sleep";
+			detail = "USER wakes device";
+			idle = "Tap next / Hold OFF";
+			ready = "Release to sleep";
+			break;
 		}
-		format_hold_hint(hint, "Tap next / Hold OK", "Release to select");
+		field_header(title, ui.page == PAGE_DISCOVER || ui.page == PAGE_PING ? countdown : "");
+		field_text(5, 26, detail, FIELD_TEXT, true);
+		draw_hold_footer(idle, ready);
+		return field_present(screen);
 	} else if (ui.page == PAGE_REPEATERS) {
 		const size_t selected = ui.target_index;
 		const size_t last_window = ui.target_count > 1 ? ui.target_count - 2 : 0;
@@ -1628,7 +1795,7 @@ static int show_action_page(void)
 			char label[19] = "No longer heard";
 
 			if (index == ui.target_count) {
-				snprintk(label, sizeof(label), "Back to Actions");
+				snprintk(label, sizeof(label), "Back to page");
 			} else if (node != NULL) {
 				char key[2 * MESHCORE_KEY_BYTES + 1];
 
@@ -1796,10 +1963,9 @@ int main(void)
 			process_button(button, outputs, &rx_result);
 		}
 		const bool held = atomic_get(&button_held) != 0;
-		const bool hold_hint = on_action_page() || ui.page == PAGE_TRACKER;
 		check_menu_timeout(now_ms, raw_activity, held);
 		const bool refresh = pairing_changed ||
-			(passkey < 0 && (ui.dirty || (raw_activity && hold_hint))) ||
+			(passkey < 0 && (ui.dirty || raw_activity)) ||
 			(now_ms >= next_screen_ms && (passkey < 0 || screen_result != 0));
 		const int radio_result = config_result == 0 ? rx_result : config_result;
 
@@ -1808,7 +1974,9 @@ int main(void)
 			const char *const gnss = gps_status(&status, k_uptime_get());
 
 			if (refresh) {
-				next_screen_ms = now_ms + (passkey < 0 && hold_hint && held ? 100 : 1000);
+				const bool fast_screen = held || ui.page == PAGE_TRACK_MAP || ui.page == PAGE_MOTION;
+
+				next_screen_ms = now_ms + (passkey < 0 && fast_screen ? 100 : 1000);
 				const int previous_screen_result = screen_result;
 
 				if (passkey < 0) {
@@ -1817,7 +1985,7 @@ int main(void)
 				if (screen_init == 0) {
 					if (passkey >= 0) {
 						screen_result = show_pairing(passkey);
-					} else if (on_action_page()) {
+					} else if (in_target_picker()) {
 						screen_result = show_action_page();
 					} else {
 						screen_result = show_normal_page(&status, gnss, radio_result,
@@ -1837,7 +2005,7 @@ int main(void)
 					      "Mesh-Finder stage=6.3 mode=%s t_ms=%lld ready=%d config=%d rx=%d"
 					      " frames=%u tagged=%u gnss=%s gnss_updates=%u sats=%u"
 					      " screen=%d console_drops=%ld nodes=%u advert_drops=%ld rejected_adverts=%u"
-					      " ble=%d ble_drops=%ld command_drops=%ld controls=picker menu_timeout_s=%u\n",
+					      " ble=%d ble_drops=%ld command_drops=%ld controls=action-pages menu_timeout_s=%u\n",
 					      tracker.enabled ? "tracker" : "on-demand", (long long)now_ms,
 					      radio_ready, config_result, rx_result,
 					      status.latest_packet.number, status.tagged_packets, gnss,
@@ -1881,7 +2049,7 @@ int main(void)
 		if (sleep_requested) {
 			sleep_requested = false;
 			stop_tracker(outputs);
-			if (ui.page == PAGE_TRACKER) {
+			if (ui.page == PAGE_TRACKER || ui.page == PAGE_TRACK_MAP) {
 				return_to_normal(PAGE_STATUS);
 			}
 			put_to_sleep(outputs, screen_init == 0);

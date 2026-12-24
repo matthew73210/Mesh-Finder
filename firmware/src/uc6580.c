@@ -31,11 +31,14 @@
 #define CONFIG_RESTART_MS 2000
 #define QUERY_WAIT_MS 1200
 #define QUERY_ATTEMPTS 2
+#define FAST_PERIOD_MS 100
+#define FALLBACK_PERIOD_MS 200
 
 static const struct device *const receiver = DEVICE_DT_GET(RECEIVER_NODE);
 static const struct device *const receiver_uart = DEVICE_DT_GET(DT_BUS(RECEIVER_NODE));
 static struct modem_backend_uart uart_backend;
 static struct modem_chat chat;
+static struct modem_pipe *receiver_pipe;
 static uint8_t uart_receive[2048], uart_transmit[64], chat_receive[256];
 static uint8_t *chat_args[2];
 
@@ -48,6 +51,10 @@ static struct k_spinlock report_lock;
 static struct uc6580_report report = {.gga_quality = -1, .ephemeris_level = -1};
 static struct uc6580_trace_line trace[UC6580_TRACE_LINES];
 static uint32_t reply_mask, reply_generation;
+static uint32_t last_gga_utc_ms;
+static bool have_gga_utc;
+static unsigned int rate_step, rate_request_ms;
+static int64_t rate_due_ms;
 
 static struct {
 	struct gnss_data gga, rmc;
@@ -81,6 +88,8 @@ static void publish_epoch(bool matched)
 {
 	struct gnss_data data = epoch.gga;
 
+	data.nav_data.speed = UINT32_MAX;
+	data.nav_data.bearing = UINT32_MAX;
 	epoch.pending = false;
 	if (matched && epoch.rmc_void) {
 		data = (struct gnss_data){.utc = epoch.gga.utc};
@@ -157,10 +166,25 @@ static bool receive_gga(const char **fields, size_t count)
 
 	k_spinlock_key_t key = k_spin_lock(&report_lock);
 
+	if (fields[1][0] != '\0') {
+		const uint32_t utc_ms = (fix.utc.hour * 60U + fix.utc.minute) * 60000U +
+			fix.utc.millisecond;
+		const uint32_t elapsed = (utc_ms + 86400000U - last_gga_utc_ms) % 86400000U;
+
+		if (have_gga_utc && elapsed != 0 && elapsed <= 2000U) {
+			report.observed_period_ms = elapsed;
+		}
+		last_gga_utc_ms = utc_ms;
+		have_gga_utc = true;
+	}
 	report.gga_quality = fix.info.fix_quality;
 	report.gga_fix += valid;
 	k_spin_unlock(&report_lock, key);
 
+	if (epoch.pending) {
+		k_work_cancel_delayable(&gga_grace);
+		publish_epoch(false);
+	}
 	epoch.gga = fix;
 	epoch.gga_ms = k_uptime_get();
 	epoch.pending = valid;
@@ -193,9 +217,28 @@ static bool receive_rmc(const char **fields, size_t count)
 	if (!valid && fields[1][0] == '\0') {
 		return true;
 	}
-	if (gnss_nmea0183_parse_hhmmss(fields[1], &navigation.utc) < 0 ||
-	    (valid && gnss_nmea0183_parse_rmc(fields, count, &navigation) < 0)) {
+	if (gnss_nmea0183_parse_hhmmss(fields[1], &navigation.utc) < 0) {
 		return false;
+	}
+	if (valid) {
+		if (count < 10) {
+			return false;
+		}
+		/* Preserve the fix when speed or true course is omitted independently. */
+		const char *rmc[10];
+
+		memcpy(rmc, fields, sizeof(rmc));
+		rmc[7] = fields[7][0] ? fields[7] : "0";
+		rmc[8] = fields[8][0] ? fields[8] : "0";
+		if (gnss_nmea0183_parse_rmc(rmc, ARRAY_SIZE(rmc), &navigation) < 0) {
+			return false;
+		}
+		if (!fields[7][0]) {
+			navigation.nav_data.speed = UINT32_MAX;
+		}
+		if (!fields[8][0]) {
+			navigation.nav_data.bearing = UINT32_MAX;
+		}
 	}
 	epoch.rmc = navigation;
 	epoch.rmc_ms = k_uptime_get();
@@ -354,6 +397,12 @@ static void on_nmea(struct modem_chat *modem, char **argv, uint16_t argc, void *
 	}
 	if (count == 2 && strcmp(fields[0], "$CFGSYS") == 0 && parse_mask(fields[1], &reply_mask)) {
 		reply_generation++;
+	} else if (count == 4 && strcmp(fields[0], "$CFGNAV") == 0) {
+		uint32_t period;
+
+		if (parse_mask(fields[2], &period)) {
+			report.nav_period_ms = period;
+		}
 	} else if (count >= 5 && strcmp(fields[0], "$PDTINFO") == 0) {
 		snprintk(report.product, sizeof(report.product), "%s", fields[1]);
 		snprintk(report.capabilities, sizeof(report.capabilities), "%s", fields[2]);
@@ -386,6 +435,8 @@ static int uc6580_init(const struct device *dev)
 		return -ENODEV;
 	}
 	struct modem_pipe *const pipe = modem_backend_uart_init(&uart_backend, &uart_config);
+
+	receiver_pipe = pipe;
 	int rc = modem_chat_init(&chat, &chat_config);
 
 	if (rc == 0) {
@@ -416,14 +467,59 @@ void uc6580_start(void)
 static void send_command(const char *command)
 {
 	char framed[40];
-	const int length = gnss_nmea0183_snprintk(framed, sizeof(framed), "%s", command);
+	const int length = gnss_nmea0183_snprintk(framed, sizeof(framed) - 2, "%s", command);
 
 	if (length > 0) {
-		for (int i = 0; i < length; ++i) {
-			uart_poll_out(receiver_uart, framed[i]);
+		framed[length] = '\r';
+		framed[length + 1] = '\n';
+		if (modem_pipe_transmit(receiver_pipe, (const uint8_t *)framed, length + 2) == length + 2) {
+			return;
 		}
-		uart_poll_out(receiver_uart, '\r');
-		uart_poll_out(receiver_uart, '\n');
+	}
+	k_spinlock_key_t key = k_spin_lock(&report_lock);
+
+	report.command_tx_errors++;
+	k_spin_unlock(&report_lock, key);
+}
+
+static void service_rate(int64_t now)
+{
+	/* Throttle per-system GSA to 1 Hz to make room for fast GGA and RMC on UART. */
+	static const char *const setup[] = {"CFGMSG,0,2,10", "CFGMSG,0,0,1", "CFGMSG,0,4,1"};
+
+	if (rate_step >= ARRAY_SIZE(setup) + 4 || now < rate_due_ms) {
+		return;
+	}
+	rate_due_ms = now + 150;
+	if (rate_step < ARRAY_SIZE(setup)) {
+		send_command(setup[rate_step++]);
+		return;
+	}
+	switch (rate_step++ - ARRAY_SIZE(setup)) {
+	case 0:
+		rate_request_ms = FAST_PERIOD_MS;
+		send_command("CFGNAV,100,100,100");
+		break;
+	case 1:
+	case 3:
+		send_command("CFGNAV");
+		rate_due_ms = now + 2000;
+		break;
+	case 2: {
+		k_spinlock_key_t key = k_spin_lock(&report_lock);
+		const uint32_t observed = report.observed_period_ms;
+		const uint32_t readback = report.nav_period_ms;
+
+		k_spin_unlock(&report_lock, key);
+		if (observed == FAST_PERIOD_MS || readback == FAST_PERIOD_MS) {
+			rate_step++;
+		} else {
+			rate_request_ms = FALLBACK_PERIOD_MS;
+			send_command("CFGMSG,0,2,5");
+			send_command("CFGNAV,200,200,100");
+		}
+		break;
+	}
 	}
 }
 
@@ -439,6 +535,9 @@ static void query_mask(int64_t now, uint32_t generation, enum config_step wait_f
 void uc6580_service(int64_t now)
 {
 	if (configuration.step == CONFIG_IDLE) {
+		if (strcmp(configuration.status, "off") != 0) {
+			service_rate(now);
+		}
 		return;
 	}
 	k_spinlock_key_t key = k_spin_lock(&report_lock);
@@ -547,6 +646,7 @@ void uc6580_read_report(struct uc6580_report *snapshot)
 	*snapshot = report;
 	k_spin_unlock(&report_lock, key);
 	snapshot->configuration = configuration.status;
+	snapshot->requested_period_ms = rate_request_ms;
 	snapshot->initial_mask = configuration.initial_mask;
 	snapshot->active_mask = configuration.active_mask;
 	snapshot->requested_mask = T096_SIGNAL_MASK;

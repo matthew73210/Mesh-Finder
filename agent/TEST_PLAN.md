@@ -44,7 +44,7 @@ The final Stage 6.2 USB export returned 82 of 82 records and matched all 11 hist
 
 ## Stage 6.3 · UC6580 constellation and acquisition test
 
-Flash the standard Stage 6.3 build and leave the T096 screen-up in clear outdoor sky. Confirm full backlight while awake. Send `data` once at first fix or ten minutes and save the complete export. Verify the receiver mask readback and inspect C/N₀, raw GGA quality, RMC status, and GSA. Verify any newly saved fix by matching its history ID. Use the same board, power and sky conditions for any ZephCore comparison. [Procedure](../docs/stage-6.3-gnss.md#what-to-collect-on-the-t096)
+Check action page rotation and the hold prompt, then start tracking a known repeater. Walk a route with turns. Observe speed and COG while stationary and walking. Confirm the map waits for spatially separated GPS-tagged replies and compare any estimate against the known position. Send one `data` while tracking to capture receiver readback, observed GGA rate, live fix/signal data, tracker estimate and history. Use matched power and sky for a ZephCore comparison. [Procedure](../docs/stage-6.3-gnss.md#action-pages-cog-and-tracking-map)
 
 ## Prototype evidence and later tests
 
