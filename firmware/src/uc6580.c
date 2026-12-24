@@ -23,14 +23,9 @@
 #include "satellites.h"
 
 #define RECEIVER_NODE DT_ALIAS(survey_gnss)
-/* UFirebird II CFGSYS L1/L5 example, with the documented SBAS bit added. */
-#define T096_SIGNAL_MASK UINT32_C(0x00155155)
-/* Older UC6580 factory masks can include the now-reserved QZSS L2 bit. */
-#define LEGACY_QZSS_L2 BIT(17)
 #define RMC_GRACE_MS 350
-#define CONFIG_RESTART_MS 2000
-#define QUERY_WAIT_MS 1200
-#define QUERY_ATTEMPTS 2
+#define STABLE_FIX_MS 15000
+#define COMMAND_GAP_MS 250
 #define FAST_PERIOD_MS 100
 #define FALLBACK_PERIOD_MS 200
 
@@ -43,14 +38,15 @@ static uint8_t uart_receive[2048], uart_transmit[64], chat_receive[256];
 static uint8_t *chat_args[2];
 
 enum { TRACE_GGA, TRACE_RMC, TRACE_TXT, TRACE_GSA, TRACE_GSA_SYSTEM,
-       TRACE_GSV = TRACE_GSA_SYSTEM + SATELLITE_TALKERS };
-BUILD_ASSERT(UC6580_TRACE_LINES == TRACE_GSV + SATELLITE_TALKERS);
+       TRACE_GSV = TRACE_GSA_SYSTEM + SATELLITE_TALKERS,
+       TRACE_FAIL = TRACE_GSV + SATELLITE_TALKERS };
+BUILD_ASSERT(UC6580_TRACE_LINES == TRACE_FAIL + 1);
 
 /* Accessed on the modem work queue, except for report snapshots. */
 static struct k_spinlock report_lock;
 static struct uc6580_report report = {.gga_quality = -1, .ephemeris_level = -1};
 static struct uc6580_trace_line trace[UC6580_TRACE_LINES];
-static uint32_t reply_mask, reply_generation;
+static int64_t fix_since_ms, last_fix_ms;
 static uint32_t last_gga_utc_ms;
 static bool have_gga_utc;
 static unsigned int rate_step, rate_request_ms;
@@ -62,16 +58,10 @@ static struct {
 	bool pending, rmc_seen, rmc_void;
 } epoch;
 
-/* Configuration is driven by the application thread, never the modem worker. */
-enum config_step { CONFIG_IDLE, CONFIG_QUERY, CONFIG_WAIT, CONFIG_RECHECK, CONFIG_READBACK };
-static struct {
-	enum config_step step;
-	const char *status;
-	uint32_t since_reply, initial_mask, active_mask;
-	bool initial_known, active_known;
-	unsigned int queries;
-	int64_t due_ms;
-} configuration = {.status = "off"};
+/* Receiver configuration is driven from the application thread. */
+static bool started;
+static unsigned int query_step;
+static int64_t query_due_ms;
 
 static bool same_utc(const struct gnss_time *a, const struct gnss_time *b)
 {
@@ -101,6 +91,15 @@ static void publish_epoch(bool matched)
 
 	k_spinlock_key_t key = k_spin_lock(&report_lock);
 
+	if (satellite_fix(&data)) {
+		if (fix_since_ms == 0 || epoch.gga_ms - last_fix_ms > 2500) {
+			fix_since_ms = epoch.gga_ms;
+		}
+		last_fix_ms = epoch.gga_ms;
+	} else {
+		report.fix_losses += fix_since_ms != 0;
+		fix_since_ms = 0;
+	}
 	if (matched) {
 		report.paired++;
 		report.conflicting += epoch.rmc_void;
@@ -299,6 +298,9 @@ static bool valid_sentence(char *line, char **checksum)
 
 static int trace_slot(const char *line)
 {
+	if (strncmp(line, "$FAIL,", 6) == 0 || strncmp(line, "$FAIL*", 6) == 0) {
+		return TRACE_FAIL;
+	}
 	if (strncmp(line + 3, "GGA,", 4) == 0) {
 		return TRACE_GGA;
 	}
@@ -375,7 +377,7 @@ static void on_nmea(struct modem_chat *modem, char **argv, uint16_t argc, void *
 		valid = standard_size && receive_rmc(fields, count);
 	} else if (slot == TRACE_GSA) {
 		slot = gsa_slot(fields, count);
-	} else if (slot >= TRACE_GSV) {
+	} else if (slot >= TRACE_GSV && slot < TRACE_FAIL) {
 		valid = satellites_record_gsv(fields, count);
 	}
 	k_spinlock_key_t key = k_spin_lock(&report_lock);
@@ -388,15 +390,16 @@ static void on_nmea(struct modem_chat *modem, char **argv, uint16_t argc, void *
 	report.rmc += slot == TRACE_RMC;
 	report.gsa += slot >= TRACE_GSA && slot < TRACE_GSV;
 	report.txt += slot == TRACE_TXT;
-	report.gsv += slot >= TRACE_GSV;
+	report.gsv += slot >= TRACE_GSV && slot < TRACE_FAIL;
 	report.parse_errors += !valid;
 	if (slot == TRACE_TXT && count == 5 && strcmp(fields[3], "03") == 0 &&
 	    strlen(fields[4]) == 1 && fields[4][0] >= '0' && fields[4][0] <= '2') {
 		report.ephemeris_ms = k_uptime_get_32();
 		report.ephemeris_level = fields[4][0] - '0';
 	}
-	if (count == 2 && strcmp(fields[0], "$CFGSYS") == 0 && parse_mask(fields[1], &reply_mask)) {
-		reply_generation++;
+	if (count == 2 && strcmp(fields[0], "$CFGSYS") == 0 &&
+	    parse_mask(fields[1], &report.active_mask)) {
+		report.active_known = true;
 	} else if (count == 4 && strcmp(fields[0], "$CFGNAV") == 0) {
 		uint32_t period;
 
@@ -457,11 +460,7 @@ DEVICE_DT_DEFINE(RECEIVER_NODE, uc6580_init, NULL, NULL, NULL, POST_KERNEL,
 
 void uc6580_start(void)
 {
-	if (device_is_ready(receiver)) {
-		configuration.status = "probing";
-		configuration.step = CONFIG_QUERY;
-		configuration.due_ms = k_uptime_get() + 800;
-	}
+	started = device_is_ready(receiver);
 }
 
 static void send_command(const char *command)
@@ -482,20 +481,18 @@ static void send_command(const char *command)
 	k_spin_unlock(&report_lock, key);
 }
 
-static void service_rate(int64_t now)
+static void service_rate(int64_t now, uint32_t readback, uint32_t observed)
 {
-	/* Throttle per-system GSA to 1 Hz to make room for fast GGA and RMC on UART. */
-	static const char *const setup[] = {"CFGMSG,0,2,10", "CFGMSG,0,0,1", "CFGMSG,0,4,1"};
-
-	if (rate_step >= ARRAY_SIZE(setup) + 4 || now < rate_due_ms) {
+	/* A responsive CFGNAV and a sustained fix are required before changing rate. */
+	if (rate_step >= 4 || now < rate_due_ms) {
 		return;
 	}
-	rate_due_ms = now + 150;
-	if (rate_step < ARRAY_SIZE(setup)) {
-		send_command(setup[rate_step++]);
+	if (readback == FAST_PERIOD_MS || observed == FAST_PERIOD_MS) {
+		rate_step = 4;
 		return;
 	}
-	switch (rate_step++ - ARRAY_SIZE(setup)) {
+	rate_due_ms = now + COMMAND_GAP_MS;
+	switch (rate_step++) {
 	case 0:
 		rate_request_ms = FAST_PERIOD_MS;
 		send_command("CFGNAV,100,100,100");
@@ -505,131 +502,52 @@ static void service_rate(int64_t now)
 		send_command("CFGNAV");
 		rate_due_ms = now + 2000;
 		break;
-	case 2: {
-		k_spinlock_key_t key = k_spin_lock(&report_lock);
-		const uint32_t observed = report.observed_period_ms;
-		const uint32_t readback = report.nav_period_ms;
-
-		k_spin_unlock(&report_lock, key);
-		if (observed == FAST_PERIOD_MS || readback == FAST_PERIOD_MS) {
-			rate_step++;
+	case 2:
+		if (readback == FALLBACK_PERIOD_MS || observed == FALLBACK_PERIOD_MS) {
+			rate_step = 4;
 		} else {
 			rate_request_ms = FALLBACK_PERIOD_MS;
-			send_command("CFGMSG,0,2,5");
 			send_command("CFGNAV,200,200,100");
 		}
 		break;
 	}
-	}
-}
-
-static void query_mask(int64_t now, uint32_t generation, enum config_step wait_for)
-{
-	configuration.since_reply = generation;
-	configuration.step = wait_for;
-	configuration.queries++;
-	configuration.due_ms = now + QUERY_WAIT_MS;
-	send_command("CFGSYS");
 }
 
 void uc6580_service(int64_t now)
 {
-	if (configuration.step == CONFIG_IDLE) {
-		if (strcmp(configuration.status, "off") != 0) {
-			service_rate(now);
-		}
+	static const char *const queries[] = {"PDTINFO", "CFGSYS", "CFGNAV"};
+
+	if (!started) {
 		return;
 	}
 	k_spinlock_key_t key = k_spin_lock(&report_lock);
-	const uint32_t generation = reply_generation;
-	const uint32_t mask = reply_mask;
-	const bool identified = strncmp(report.product, "UC6580", 6) == 0;
-	const bool product_known = report.product[0] != '\0';
+	const uint32_t observed = report.observed_period_ms;
+	const uint32_t readback = report.nav_period_ms;
+	const bool streaming = report.gga != 0;
+	const bool stable = fix_since_ms != 0 && now - last_fix_ms <= 2500 &&
+		last_fix_ms - fix_since_ms >= STABLE_FIX_MS;
 
 	k_spin_unlock(&report_lock, key);
-	const bool due = now >= configuration.due_ms;
-	const bool replied = generation != configuration.since_reply;
-
-	switch (configuration.step) {
-	case CONFIG_QUERY:
-		if (due) {
-			send_command("PDTINFO");
-			query_mask(now, generation, CONFIG_WAIT);
+	if (streaming && query_step < ARRAY_SIZE(queries)) {
+		if (now >= query_due_ms) {
+			send_command(queries[query_step++]);
+			query_due_ms = now + COMMAND_GAP_MS;
 		}
-		break;
-	case CONFIG_WAIT:
-		if (replied && (product_known || due || (mask & T096_SIGNAL_MASK) == T096_SIGNAL_MASK)) {
-			configuration.initial_mask = mask;
-			configuration.initial_known = true;
-			configuration.active_mask = mask;
-			configuration.active_known = true;
-			configuration.step = CONFIG_IDLE;
-			if ((mask & T096_SIGNAL_MASK) == T096_SIGNAL_MASK) {
-				configuration.status = "verified";
-			} else if (!identified) {
-				configuration.status = "identity-unverified";
-			} else if ((mask & ~(T096_SIGNAL_MASK | LEGACY_QZSS_L2)) != 0) {
-				/* Keep receiver-specific bits, including alternate RF modes. */
-				configuration.status = "variant-preserved";
-			} else {
-				char command[24];
-
-				snprintk(command, sizeof(command), "CFGSYS,h%lX",
-					 (unsigned long)T096_SIGNAL_MASK);
-				configuration.status = "verifying";
-				configuration.active_known = false;
-				configuration.step = CONFIG_RECHECK;
-				configuration.queries = 0;
-				configuration.due_ms = now + CONFIG_RESTART_MS;
-				send_command(command);
-			}
-		} else if (due && configuration.queries < QUERY_ATTEMPTS) {
-			query_mask(now, generation, CONFIG_WAIT);
-		} else if (due) {
-			configuration.status = "query-timeout";
-			configuration.step = CONFIG_IDLE;
-		}
-		break;
-	case CONFIG_RECHECK:
-		if (due) {
-			query_mask(now, generation, CONFIG_READBACK);
-		}
-		break;
-	case CONFIG_READBACK:
-		if (replied) {
-			configuration.active_mask = mask;
-			configuration.active_known = true;
-			configuration.status = (mask & T096_SIGNAL_MASK) == T096_SIGNAL_MASK ?
-				"verified" : "mask-mismatch";
-			configuration.step = CONFIG_IDLE;
-		} else if (due && configuration.queries < QUERY_ATTEMPTS) {
-			query_mask(now, generation, CONFIG_READBACK);
-		} else if (due) {
-			configuration.status = "verify-timeout";
-			configuration.step = CONFIG_IDLE;
-		}
-		break;
-	case CONFIG_IDLE:
-		break;
+		return;
+	}
+	if (stable && (readback == 1000 || readback == FALLBACK_PERIOD_MS ||
+		       readback == FAST_PERIOD_MS)) {
+		service_rate(now, readback, observed);
 	}
 }
 
 int uc6580_recheck(void)
 {
-	if (!device_is_ready(receiver) || strcmp(configuration.status, "off") == 0) {
+	if (!started) {
 		return -ENODEV;
 	}
-	if (configuration.step != CONFIG_IDLE) {
-		return -EBUSY;
-	}
-	k_spinlock_key_t key = k_spin_lock(&report_lock);
-	const uint32_t generation = reply_generation;
-
-	k_spin_unlock(&report_lock, key);
-	configuration.status = "checking";
-	configuration.active_known = false;
-	configuration.queries = 0;
-	query_mask(k_uptime_get(), generation, CONFIG_READBACK);
+	query_step = 0;
+	query_due_ms = k_uptime_get();
 	return 0;
 }
 
@@ -645,13 +563,9 @@ void uc6580_read_report(struct uc6580_report *snapshot)
 
 	*snapshot = report;
 	k_spin_unlock(&report_lock, key);
-	snapshot->configuration = configuration.status;
 	snapshot->requested_period_ms = rate_request_ms;
-	snapshot->initial_mask = configuration.initial_mask;
-	snapshot->active_mask = configuration.active_mask;
-	snapshot->requested_mask = T096_SIGNAL_MASK;
-	snapshot->initial_known = configuration.initial_known;
-	snapshot->active_known = configuration.active_known;
+	snapshot->configuration = !started ? "off" : snapshot->active_known ? "read-only" :
+		"mask-unknown";
 }
 
 void uc6580_read_trace(struct uc6580_trace_line snapshot[UC6580_TRACE_LINES])

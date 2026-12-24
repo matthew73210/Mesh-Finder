@@ -53,7 +53,7 @@ Stage 4T reported continuous GNSS updates, zero satellites, and no fix after 10 
 
 - [x] Audit ZephCore and MeshCore startup, lifetime of displayed positions, and configuration commands against Heltec and Unicore sources.
 - [x] Keep the display at full brightness while awake and bundle all GNSS test output in `data` on the standard build.
-- [x] Add receiver identity and mask queries, documented L1/L5 setup, readback, and raw NMEA diagnostics. Preserve optional receiver-specific settings.
+- [x] Add receiver identity and mask readback, raw NMEA and RF signal diagnostics. Preserve the receiver constellation configuration.
 - [x] Parse UC6580 satellite and signal IDs, including NavIC and SBAS reports, and make live fix status independent of stale GGA counters.
 - [ ] Inspect `gnss_config` readback on the T096 and compare live fix behavior with the working ZephCore build.
 - [x] Confirm a new hardware fix and 14 GPS-tagged packets on the standard Stage 6.3 build.
@@ -61,6 +61,9 @@ Stage 4T reported continuous GNSS updates, zero satellites, and no fix after 10 
 - [x] Restore separate action pages and the hold prompt. Add independent COG reporting, 10 Hz request with readback, and a provisional tracker map.
 - [ ] Verify action pages, course at walking speed, actual GNSS rate, and the tracker estimate against a known repeater.
 - [ ] Compare verified cold starts and immediate restarts with a working reference.
+- [x] Analyse the 43-second retest. Record 1 Hz GGA, two FAIL replies, and no measured signals at export.
+- [x] Keep acquisition read-only and gate rate changes on sustained fix and readback. Show measured satellites in the shorter screen rotation.
+- [ ] Verify the revised acquisition behavior on hardware, including boot peak C/N₀, live fix and rate readback.
 - [ ] Read the enabled constellation and frequency mask and capture any ephemeris diagnostics.
 - [ ] Obtain paired raw NMEA runs and isolate power-up timing or RF variables.
 - [ ] Compare GNSS performance on the same hardware with BLE enabled and disabled.

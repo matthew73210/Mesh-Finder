@@ -1,6 +1,7 @@
 #include "field_display.h"
 
 #include <errno.h>
+#include <string.h>
 #include <zephyr/display/cfb.h>
 #include <zephyr/drivers/display.h>
 #include <zephyr/sys/iterable_sections.h>
@@ -9,6 +10,8 @@
 static const struct cfb_font *font;
 /* ST7735S consumes each RGB565 word MSB first over SPI. */
 static uint8_t pixels[FIELD_HEIGHT][FIELD_WIDTH][2];
+static uint8_t presented[FIELD_HEIGHT][FIELD_WIDTH][2];
+static bool presented_valid;
 
 int field_display_init(const struct device *dev)
 {
@@ -99,12 +102,33 @@ void field_text(unsigned int x, unsigned int y, const char *text, uint16_t color
 
 int field_present(const struct device *dev)
 {
+	unsigned int first = 0;
+	unsigned int end = FIELD_HEIGHT;
+
+	if (presented_valid) {
+		while (first < end && memcmp(pixels[first], presented[first], sizeof(pixels[0])) == 0) {
+			first++;
+		}
+		if (first == end) {
+			return 0;
+		}
+		while (end > first &&
+		       memcmp(pixels[end - 1], presented[end - 1], sizeof(pixels[0])) == 0) {
+			end--;
+		}
+	}
+
 	const struct display_buffer_descriptor desc = {
-		.buf_size = sizeof(pixels),
+		.buf_size = (end - first) * sizeof(pixels[0]),
 		.width = FIELD_WIDTH,
-		.height = FIELD_HEIGHT,
+		.height = end - first,
 		.pitch = FIELD_WIDTH,
 	};
+	const int rc = display_write(dev, 0, first, &desc, pixels[first]);
 
-	return display_write(dev, 0, 0, &desc, pixels);
+	if (rc == 0) {
+		memcpy(presented[first], pixels[first], desc.buf_size);
+		presented_valid = true;
+	}
+	return rc;
 }

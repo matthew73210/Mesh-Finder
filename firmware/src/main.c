@@ -105,6 +105,7 @@ static int show_track_map(const struct survey_fix *fix, const char *gnss);
 static int show_action_page(void);
 static void format_hold_hint(char hint[20], const char *idle, const char *ready);
 static void draw_hold_footer(const char *idle, const char *ready);
+static void field_header(const char *title, const char *detail);
 static const char *gps_status(const struct survey_state *status, int64_t now_ms);
 
 enum exchange_kind { EXCHANGE_IDLE, EXCHANGE_DISCOVER, EXCHANGE_PING };
@@ -651,10 +652,8 @@ static void print_gnss_report(struct console_outputs outputs)
 	struct uc6580_report receiver;
 
 	uc6580_read_report(&receiver);
-	output_printf(outputs, "gnss_config state=%s initial_known=%d initial=0x%08x "
-		      "requested=0x%08x active_known=%d active=0x%08x fail_replies=%u\n",
-		      receiver.configuration, receiver.initial_known, receiver.initial_mask,
-		      receiver.requested_mask, receiver.active_known, receiver.active_mask,
+	output_printf(outputs, "gnss_config state=%s active_known=%d active=0x%08x fail_replies=%u\n",
+		      receiver.configuration, receiver.active_known, receiver.active_mask,
 		      receiver.fail_replies);
 	output_printf(outputs, "gnss_product model=%s firmware=%s capability=%s\n",
 		      receiver.product[0] ? receiver.product : "unknown",
@@ -674,11 +673,12 @@ static void print_gnss_report(struct console_outputs outputs)
 	}
 	output_printf(outputs, "gnss_wire gga=%u gga_fix=%u gga_quality=%d rmc=%u rmc_fix=%u "
 		      "rmc_status=%c gsa=%u gsv=%u txt=%u checksum_errors=%u parse_errors=%u "
-		      "paired=%u gga_only=%u conflicting=%u\n",
+		      "paired=%u gga_only=%u conflicting=%u fix_losses=%u\n",
 		      receiver.gga, receiver.gga_fix, receiver.gga_quality, receiver.rmc,
 		      receiver.rmc_fix, receiver.rmc_status ? receiver.rmc_status : '-',
 		      receiver.gsa, receiver.gsv, receiver.txt, receiver.checksum_errors,
-		      receiver.parse_errors, receiver.paired, receiver.gga_only, receiver.conflicting);
+		      receiver.parse_errors, receiver.paired, receiver.gga_only, receiver.conflicting,
+		      receiver.fix_losses);
 	output_printf(outputs, "gnss_rate requested_ms=%u readback_ms=%u observed_ms=%u tx_errors=%u\n",
 		      receiver.requested_period_ms, receiver.nav_period_ms, receiver.observed_period_ms,
 		      receiver.command_tx_errors);
@@ -792,8 +792,11 @@ static void print_gps(struct console_outputs outputs)
 		      (long long)(status.first_fix_ms ? status.first_fix_ms : -1),
 		      (long long)(fix->valid ? now - fix->acquired_ms : -1),
 		      status.latest_packet.number, status.tagged_packets, (unsigned int)history_count());
-	output_printf(outputs, "gnss_signal measured=%u peak_cn0_db_hz=%d\n",
-		      (unsigned int)sky.measured_signals, sky.measured_signals ? sky.peak_cn0 : -1);
+	output_printf(outputs, "gnss_signal measured=%u peak_cn0_db_hz=%d boot_peak_cn0_db_hz=%d "
+		      "last_signal_age_ms=%d\n",
+		      (unsigned int)sky.measured_signals, sky.measured_signals ? sky.peak_cn0 : -1,
+		      sky.boot_peak_cn0 ? sky.boot_peak_cn0 : -1,
+		      sky.boot_peak_cn0 ? (int)(k_uptime_get_32() - sky.last_signal_ms) : -1);
 	if (fresh) {
 		output_printf(outputs,
 			      "gps_position lat_ndeg=%lld lon_ndeg=%lld altitude_mm=%d geoid_mm=%d "
@@ -831,7 +834,7 @@ static void print_satellite_row(struct console_outputs outputs, const struct sat
 		      "satellite index=%u system=%s talker=%s prn=%u signal_id=%s cn0_db_hz=%s "
 		      "elevation_deg=%s azimuth_deg=%s tracked=%d\n",
 		      (unsigned int)i, satellite_system(sat->system), satellite_talker_name(sat->talker),
-		      sat->id, signal, cn0, elevation, azimuth, sat->cn0 != SATELLITE_CN0_UNKNOWN);
+		      sat->id, signal, cn0, elevation, azimuth, satellite_has_signal(sat));
 }
 
 static void print_satellites(struct console_outputs outputs, size_t offset)
@@ -1121,22 +1124,16 @@ static void process_button(enum button_action button, struct console_outputs out
 			return_to_normal(PAGE_STATUS);
 			break;
 		case PAGE_STATUS:
+		case PAGE_PACKETS:
 			return_to_normal(PAGE_GPS);
 			break;
 		case PAGE_GPS:
-			return_to_normal(PAGE_POSITION);
-			break;
 		case PAGE_POSITION:
-			return_to_normal(PAGE_MOTION);
-			break;
 		case PAGE_MOTION:
 			ui.satellite_index = 0;
 			return_to_normal(PAGE_SATELLITES);
 			break;
 		case PAGE_SATELLITES:
-			return_to_normal(PAGE_PACKETS);
-			break;
-		case PAGE_PACKETS:
 			return_to_normal(PAGE_DISCOVER);
 			break;
 		case PAGE_DISCOVER:
@@ -1213,12 +1210,22 @@ static void process_button(enum button_action button, struct console_outputs out
 		stop_tracker(outputs);
 		return_to_normal(PAGE_STATUS);
 		break;
-	case PAGE_NODES:
-	case PAGE_STATUS:
 	case PAGE_GPS:
+		return_to_normal(PAGE_POSITION);
+		break;
 	case PAGE_POSITION:
+		return_to_normal(PAGE_MOTION);
+		break;
 	case PAGE_MOTION:
+		return_to_normal(PAGE_GPS);
+		break;
+	case PAGE_STATUS:
+		return_to_normal(PAGE_PACKETS);
+		break;
 	case PAGE_PACKETS:
+		return_to_normal(PAGE_STATUS);
+		break;
+	case PAGE_NODES:
 		break;
 	case PAGE_SATELLITES:
 		ui.satellite_index++;
@@ -1238,7 +1245,7 @@ static const char *gps_status(const struct survey_state *status, int64_t now_ms)
 	case FIX_STALE:
 		return "stale";
 	case FIX_UNAVAILABLE:
-		return "no-fix";
+		return now_ms - status->latest_fix.acquired_ms > 2500 ? "no-data" : "no-fix";
 	default:
 		return "waiting";
 	}
@@ -1291,7 +1298,28 @@ static int render_lines(const char *const *lines, size_t count)
 	}
 	draw_battery();
 	if (atomic_get(&button_held) && ble_console_passkey() < 0) {
-		draw_hold_footer("", ui.page == PAGE_SATELLITES ? "Release for next" : "Release to stay");
+		const char *ready = "Release to stay";
+
+		switch (ui.page) {
+		case PAGE_STATUS:
+			ready = "Release for packets";
+			break;
+		case PAGE_PACKETS:
+			ready = "Release for status";
+			break;
+		case PAGE_GPS:
+			ready = "Release for coords";
+			break;
+		case PAGE_POSITION:
+			ready = "Release for motion";
+			break;
+		case PAGE_MOTION:
+			ready = "Release for GPS";
+			break;
+		default:
+			break;
+		}
+		draw_hold_footer("", ready);
 	}
 	return field_present(screen);
 }
@@ -1349,9 +1377,6 @@ static int show_nodes(int radio_result, bool ble_streaming)
 	if (nodes.count == 0 && radio_result == 0) {
 		snprintk(rows[0], sizeof(rows[0]), "Awaiting advert");
 	}
-	if (nodes.count < 4) {
-		snprintk(rows[3], sizeof(rows[3]), "Hold for actions");
-	}
 	for (size_t i = 0; i < MIN(nodes.count, ARRAY_SIZE(rows)); ++i) {
 		const struct meshcore_advert *node = &nodes.recent[i];
 		const char marker = node->path == ADVERT_ZERO_HOP ? '0' :
@@ -1374,7 +1399,7 @@ static int show_status(const struct survey_state *status, const char *gnss,
 	char radio_line[17];
 	char gps_line[17];
 	char count_line[17];
-	char signal_line[20] = "Awaiting frame";
+	char signal_line[20] = "Hold for packets";
 
 	if (radio_result == 0) {
 		snprintk(radio_line, sizeof(radio_line), "Radio listening");
@@ -1400,32 +1425,27 @@ static int show_status(const struct survey_state *status, const char *gnss,
 static int show_gps(const struct survey_state *status, const char *gnss)
 {
 	const struct survey_fix *fix = &status->latest_fix;
-	char header[17], satellites[17], quality[17], hdop[17], ttff[17];
 	struct satellite_summary sky;
-	satellites_snapshot(NULL, &sky);
-	const bool fresh = strcmp(gnss, "fix") == 0;
-	const unsigned int used = fresh ? fix->satellites : 0;
-	const char *const lines[] = {header, satellites, quality, hdop, ttff};
+	char state[19], signal[19], time[19];
 
-	snprintk(header, sizeof(header), "GPS %.10s", gnss);
-	if (sky.visible != 0) {
-		snprintk(satellites, sizeof(satellites), "U:%u V:%u", used,
-			 (unsigned int)(uint8_t)sky.visible);
+	satellites_snapshot(NULL, &sky);
+	if (strcmp(gnss, "fix") == 0) {
+		snprintk(state, sizeof(state), "Fix / %u used", fix->satellites);
 	} else {
-		snprintk(satellites, sizeof(satellites), "U:%u V:--", used);
+		snprintk(state, sizeof(state), "GPS %s", gnss);
 	}
-	snprintk(quality, sizeof(quality), "Type %u Q%u", fix->status, fix->quality);
-	if (fresh) {
-		snprintk(hdop, sizeof(hdop), "HDOP %u.%03u", fix->hdop_milli / 1000U,
-			 fix->hdop_milli % 1000U);
+	if (sky.measured_signals) {
+		snprintk(signal, sizeof(signal), "Peak %u dB-Hz", sky.peak_cn0);
 	} else {
-		snprintk(hdop, sizeof(hdop), "HDOP --");
+		snprintk(signal, sizeof(signal), "No signals");
 	}
 	if (status->first_fix_ms != 0) {
-		snprintk(ttff, sizeof(ttff), "TTFF %u s", (unsigned int)(status->first_fix_ms / 1000));
+		snprintk(time, sizeof(time), "First fix %u s", (unsigned int)(status->first_fix_ms / 1000));
 	} else {
-		snprintk(ttff, sizeof(ttff), "TTFF --");
+		snprintk(time, sizeof(time), "In view %u", (unsigned int)sky.visible);
 	}
+	const char *const lines[] = {"GPS", state, signal, time, "Hold for coords"};
+
 	return render_lines(lines, ARRAY_SIZE(lines));
 }
 
@@ -1439,31 +1459,27 @@ static void format_coordinate(char line[17], const char *label, int64_t value)
 
 static int show_position(const struct survey_fix *fix, const char *gnss)
 {
-	char lat[17], lon[17], altitude[17], utc[17];
-	const char *const lines[] = {"GPS position", lat, lon, altitude, utc};
+	char lat[17], lon[17], altitude[17];
+	const char *const lines[] = {"GPS position", lat, lon, altitude, "Hold for motion"};
 
 	if (strcmp(gnss, "fix") != 0) {
-		const char *const no_fix[] = {"GPS position", gnss};
+		const char *const no_fix[] = {"GPS position", gnss, "", "", "Hold for motion"};
 
 		return render_lines(no_fix, ARRAY_SIZE(no_fix));
 	}
-	const uint32_t seconds = fix->utc_ms_of_day / 1000U;
-
 	format_coordinate(lat, "Lat ", fix->latitude_ndeg);
 	format_coordinate(lon, "Lon ", fix->longitude_ndeg);
 	snprintk(altitude, sizeof(altitude), "Alt %d m", fix->altitude_mm / 1000);
-	snprintk(utc, sizeof(utc), "UTC %02u:%02u:%02u", seconds / 3600U, seconds / 60U % 60U,
-		 seconds % 60U);
 	return render_lines(lines, ARRAY_SIZE(lines));
 }
 
 static int show_motion(const struct survey_fix *fix, const char *gnss)
 {
-	char speed[21], course[17], geoid[17], date[17];
-	const char *const lines[] = {"GPS motion", speed, course, geoid, date};
+	char speed[21], course[17];
+	const char *const lines[] = {"GPS motion", speed, course, "", "Hold for GPS"};
 
 	if (strcmp(gnss, "fix") != 0) {
-		const char *const no_fix[] = {"GPS motion", gnss};
+		const char *const no_fix[] = {"GPS motion", gnss, "", "", "Hold for GPS"};
 
 		return render_lines(no_fix, ARRAY_SIZE(no_fix));
 	}
@@ -1478,50 +1494,52 @@ static int show_motion(const struct survey_fix *fix, const char *gnss)
 	} else {
 		snprintk(course, sizeof(course), fix->speed_mm_s < 600U ? "Move for COG" : "COG --");
 	}
-	if (fix->utc_day != 0) {
-		snprintk(date, sizeof(date), "UTC %02u-%02u-%02u",
-			 fix->utc_year, fix->utc_month, fix->utc_day);
-	} else {
-		snprintk(date, sizeof(date), "UTC date --");
-	}
-	snprintk(geoid, sizeof(geoid), "Geoid %d m", fix->geoid_mm / 1000);
 	return render_lines(lines, ARRAY_SIZE(lines));
 }
 
 static int show_satellite(void)
 {
-	struct satellite_signal visible[SATELLITE_CAPACITY];
-	const size_t count = satellites_snapshot(visible, NULL);
+	enum { ROWS_PER_PAGE = 3 };
+	struct satellite_signal received[SATELLITE_CAPACITY];
+	struct satellite_summary sky;
+	const size_t count = satellites_received(received, &sky);
+	char title[15], footer[20];
 
+	snprintk(title, sizeof(title), "Sat signals %u", (unsigned int)count);
+	field_header(title, "");
 	if (count == 0) {
-		const char *const lines[] = {"Satellites", "No recent GSV", "", "", "Tap next"};
+		char in_view[19];
 
-		return render_lines(lines, ARRAY_SIZE(lines));
-	}
-	ui.satellite_index %= count;
-	const struct satellite_signal *sat = &visible[ui.satellite_index];
-	char header[17], identity[17], signal[17], angle[17];
-	char elevation[4] = "--", azimuth[6] = "--", cn0[4] = "--", band[4] = "--";
-	const char *const lines[] = {header, identity, signal, angle, "Hold next sat"};
+		ui.satellite_index = 0;
 
-	snprintk(header, sizeof(header), "Sat %u/%u", (unsigned int)(uint8_t)(ui.satellite_index + 1),
-		 (unsigned int)(uint8_t)count);
-	if (sat->elevation != SATELLITE_ELEVATION_UNKNOWN) {
-		snprintk(elevation, sizeof(elevation), "%u", sat->elevation);
+		snprintk(in_view, sizeof(in_view), "%u in view", (unsigned int)sky.visible);
+		field_text(5, 23, "No signals", FIELD_AMBER, true);
+		field_text(5, 43, in_view, FIELD_MUTED, true);
+	} else {
+		const size_t pages = DIV_ROUND_UP(count, ROWS_PER_PAGE);
+		ui.satellite_index %= pages;
+		const size_t page = ui.satellite_index;
+		const size_t first = page * ROWS_PER_PAGE;
+
+		for (size_t i = first; i < MIN(first + ROWS_PER_PAGE, count); i++) {
+			const struct satellite_signal *sat = &received[i];
+			const unsigned int y = 18 + (i - first) * 14;
+			char label[20];
+
+			snprintk(label, sizeof(label), "%-5s %3u  %2u dBHz",
+				 satellite_system(sat->system), sat->id, sat->cn0);
+			field_text(5, y, label, FIELD_TEXT, true);
+		}
+		if (pages > 1) {
+			snprintk(footer, sizeof(footer), "Hold more %u/%u",
+				 (unsigned int)(uint8_t)(page + 1), (unsigned int)(uint8_t)pages);
+			draw_hold_footer(footer, "Release for more");
+			return field_present(screen);
+		}
 	}
-	if (sat->azimuth != SATELLITE_AZIMUTH_UNKNOWN) {
-		snprintk(azimuth, sizeof(azimuth), "%u", sat->azimuth);
-	}
-	if (sat->cn0 != SATELLITE_CN0_UNKNOWN) {
-		snprintk(cn0, sizeof(cn0), "%u", sat->cn0);
-	}
-	if (sat->signal != SATELLITE_SIGNAL_UNKNOWN) {
-		snprintk(band, sizeof(band), "%X", sat->signal);
-	}
-	snprintk(identity, sizeof(identity), "%.5s %u S%s", satellite_system(sat->system), sat->id, band);
-	snprintk(signal, sizeof(signal), "C/N0 %s dBHz", cn0);
-	snprintk(angle, sizeof(angle), "El %.2s Az %.3s", elevation, azimuth);
-	return render_lines(lines, ARRAY_SIZE(lines));
+	snprintk(footer, sizeof(footer), "Tap next / %u view", (unsigned int)sky.visible);
+	draw_hold_footer(footer, "Release to stay");
+	return field_present(screen);
 }
 
 static int show_packets(const struct survey_state *status)
@@ -2005,7 +2023,7 @@ int main(void)
 					      "Mesh-Finder stage=6.3 mode=%s t_ms=%lld ready=%d config=%d rx=%d"
 					      " frames=%u tagged=%u gnss=%s gnss_updates=%u sats=%u"
 					      " screen=%d console_drops=%ld nodes=%u advert_drops=%ld rejected_adverts=%u"
-					      " ble=%d ble_drops=%ld command_drops=%ld controls=action-pages menu_timeout_s=%u\n",
+					      " ble=%d ble_drops=%ld command_drops=%ld controls=signal-pages menu_timeout_s=%u\n",
 					      tracker.enabled ? "tracker" : "on-demand", (long long)now_ms,
 					      radio_ready, config_result, rx_result,
 					      status.latest_packet.number, status.tagged_packets, gnss,

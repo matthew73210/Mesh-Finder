@@ -1,5 +1,6 @@
 #include "satellites.h"
 
+#include <stdlib.h>
 #include <zephyr/kernel.h>
 #include <zephyr/sys/util.h>
 
@@ -7,6 +8,8 @@
 
 static const char *const talkers[SATELLITE_TALKERS] = {"GP", "GL", "GA", "GB", "GQ", "GI"};
 static struct k_spinlock satellite_lock;
+static uint8_t boot_peak_cn0;
+static uint32_t last_signal_ms;
 static struct {
 	struct satellite_signal row;
 	uint32_t seen_ms;
@@ -95,6 +98,11 @@ static void record_signal(const struct satellite_signal *row, uint32_t now)
 	recent[oldest].seen_ms = now;
 }
 
+bool satellite_has_signal(const struct satellite_signal *row)
+{
+	return row->cn0 != 0 && row->cn0 != SATELLITE_CN0_UNKNOWN;
+}
+
 bool satellites_record_gsv(const char *const *fields, size_t count)
 {
 	const int talker = satellite_talker(fields[0]);
@@ -132,6 +140,10 @@ bool satellites_record_gsv(const char *const *fields, size_t count)
 
 	for (size_t i = 0; i < row_count; ++i) {
 		record_signal(&rows[i], now);
+		if (satellite_has_signal(&rows[i])) {
+			boot_peak_cn0 = MAX(boot_peak_cn0, rows[i].cn0);
+			last_signal_ms = now;
+		}
 	}
 	k_spin_unlock(&satellite_lock, key);
 	return true;
@@ -162,15 +174,59 @@ size_t satellites_snapshot(struct satellite_signal rows[SATELLITE_CAPACITY],
 
 			current.visible += (*bucket & bit) == 0;
 			*bucket |= bit;
-			if (row->cn0 != SATELLITE_CN0_UNKNOWN) {
+			if (satellite_has_signal(row)) {
 				current.measured_signals++;
 				current.peak_cn0 = MAX(current.peak_cn0, row->cn0);
 			}
 		}
 	}
+	current.boot_peak_cn0 = boot_peak_cn0;
+	current.last_signal_ms = last_signal_ms;
 	k_spin_unlock(&satellite_lock, key);
 	if (summary != NULL) {
 		*summary = current;
 	}
 	return signals;
+}
+
+static int strongest_first(const void *left, const void *right)
+{
+	const struct satellite_signal *a = left;
+	const struct satellite_signal *b = right;
+
+	if (a->cn0 != b->cn0) {
+		return (int)b->cn0 - a->cn0;
+	}
+	if (a->system != b->system) {
+		return (int)a->system - b->system;
+	}
+	return (int)a->id - b->id;
+}
+
+size_t satellites_received(struct satellite_signal rows[SATELLITE_CAPACITY],
+			   struct satellite_summary *summary)
+{
+	const size_t total = satellites_snapshot(rows, summary);
+	size_t measured = 0;
+
+	for (size_t i = 0; i < total; ++i) {
+		if (satellite_has_signal(&rows[i])) {
+			rows[measured++] = rows[i];
+		}
+	}
+	qsort(rows, measured, sizeof(rows[0]), strongest_first);
+
+	uint8_t seen[SAT_SBAS + 1][32] = {0};
+	size_t received = 0;
+
+	for (size_t i = 0; i < measured; ++i) {
+		const uint8_t bit = BIT(rows[i].id % 8);
+		uint8_t *bucket = &seen[rows[i].system][rows[i].id / 8];
+
+		if ((*bucket & bit) == 0) {
+			*bucket |= bit;
+			rows[received++] = rows[i];
+		}
+	}
+	return received;
 }

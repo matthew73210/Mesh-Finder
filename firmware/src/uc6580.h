@@ -5,17 +5,17 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { UC6580_TRACE_LINES = 16, UC6580_TRACE_WIDTH = 112 };
+enum { UC6580_TRACE_LINES = 17, UC6580_TRACE_WIDTH = 112 };
 
 struct uc6580_report {
 	const char *configuration;
-	uint32_t initial_mask, requested_mask, active_mask;
-	bool initial_known, active_known;
+	uint32_t active_mask;
+	bool active_known;
 	uint32_t gga, gga_fix, rmc, rmc_fix, gsa, gsv, txt;
 	uint32_t checksum_errors, parse_errors, paired, gga_only, conflicting, fail_replies;
 	uint32_t ephemeris_ms;
 	uint32_t nav_period_ms, observed_period_ms, requested_period_ms;
-	uint32_t command_tx_errors;
+	uint32_t command_tx_errors, fix_losses;
 	int gga_quality;
 	int ephemeris_level;
 	char rmc_status;

@@ -28,13 +28,17 @@ struct satellite_signal {
 struct satellite_summary {
 	size_t visible;
 	size_t measured_signals;
-	uint8_t peak_cn0;
+	uint8_t peak_cn0, boot_peak_cn0;
+	uint32_t last_signal_ms;
 };
 
 int satellite_talker(const char *nmea_header);
 bool satellites_record_gsv(const char *const *fields, size_t count);
 size_t satellites_snapshot(struct satellite_signal rows[SATELLITE_CAPACITY],
 			   struct satellite_summary *summary);
+size_t satellites_received(struct satellite_signal rows[SATELLITE_CAPACITY],
+			   struct satellite_summary *summary);
+bool satellite_has_signal(const struct satellite_signal *row);
 const char *satellite_system(enum satellite_constellation system);
 const char *satellite_talker_name(uint8_t talker);
 
