@@ -36,12 +36,21 @@
 	zephyr,user {
 		fem-ctx-gpios = <&gpio1 9 GPIO_ACTIVE_HIGH>;
 		fem-supply-gpios = <&gpio0 30 GPIO_ACTIVE_HIGH>;
-		gnss-supply-gpios = <&gpio0 6 GPIO_ACTIVE_LOW>;
 		gnss-reset-gpios = <&gpio1 14 GPIO_ACTIVE_LOW>;
 		panel-supply-gpios = <&gpio0 26 GPIO_ACTIVE_HIGH>;
 		battery-divider-gpios = <&gpio1 15 GPIO_ACTIVE_HIGH>;
 		io-channels = <&adc 1>;
 	};
+
+	/* ZephCore T096 rail definition. VGNSS_CTRL is active-low. */
+	gnss_power: gnss-power {
+		compatible = "regulator-fixed";
+		regulator-name = "gps-power";
+		enable-gpios = <&gpio0 6 GPIO_ACTIVE_LOW>;
+		regulator-boot-on;
+		startup-delay-us = <10000>;
+	};
+
 	buttons: buttons {
 		compatible = "gpio-keys";
 
@@ -126,13 +135,6 @@
 &gpio0 {
 	status = "okay";
 
-	/* VGNSS_CTRL is active-low. The GNSS driver passively reads UART0. */
-	gnss_enable {
-		gpio-hog;
-		gpios = <6 GPIO_ACTIVE_HIGH>;
-		output-low;
-	};
-
 	panel_supply_enable {
 		gpio-hog;
 		gpios = <26 GPIO_ACTIVE_HIGH>;
@@ -149,9 +151,9 @@
 &gpio1 {
 	status = "okay";
 
-	gnss_reset_release {
+	gnss_reset_at_boot {
 		gpio-hog;
-		gpios = <14 GPIO_ACTIVE_HIGH>;
+		gpios = <14 GPIO_ACTIVE_LOW>;
 		output-high;
 	};
 

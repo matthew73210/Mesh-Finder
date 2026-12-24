@@ -60,6 +60,7 @@ static bool sleep_requested;
 static uint32_t rejected_adverts;
 static uint32_t storage_errors;
 static int storage_status;
+static int gnss_start_status;
 
 enum screen_page {
 	PAGE_NODES, PAGE_STATUS, PAGE_GPS, PAGE_POSITION, PAGE_MOTION,
@@ -651,6 +652,8 @@ static void print_gps(struct console_outputs outputs)
 	const int64_t now = k_uptime_get();
 	struct gnss_satellite visible[SATELLITE_CAPACITY];
 
+	output_printf(outputs, "gnss_start profile=zephcore-fixed-rail rc=%d uart_ready=%d\n",
+		      gnss_start_status, device_is_ready(gps));
 	output_printf(outputs,
 		      "gps state=%s status=%u quality=%u updates=%u used=%u visible=%u "
 		      "hdop_x1000=%u ttff_ms=%lld fix_age_ms=%lld rx=%u tagged=%u stored=%u\n",
@@ -925,7 +928,7 @@ static void process_button(enum button_action button, struct console_outputs out
 
 static const char *gps_status(const struct survey_state *status, int64_t now_ms)
 {
-	if (!device_is_ready(gps)) {
+	if (gnss_start_status != 0 || !device_is_ready(gps)) {
 		return "offline";
 	}
 
@@ -1488,6 +1491,7 @@ static void put_to_sleep(struct console_outputs outputs, bool screen_ready)
 
 int main(void)
 {
+	gnss_start_status = board_gnss_start();
 	storage_status = history_open();
 	int config_result = -ENODEV;
 	int rx_result = -ENODEV;
@@ -1587,6 +1591,11 @@ int main(void)
 
 			if (console_open && (new_listener || now_ms >= next_status_ms)) {
 				next_status_ms = now_ms + 5000;
+				if (new_listener) {
+					output_printf(outputs,
+						      "gnss_start profile=zephcore-fixed-rail rc=%d uart_ready=%d\n",
+						      gnss_start_status, device_is_ready(gps));
+				}
 				output_printf(outputs,
 					      "Mesh-Finder stage=6 mode=%s t_ms=%lld ready=%d config=%d rx=%d"
 					      " frames=%u tagged=%u gnss=%s gnss_updates=%u sats=%u"

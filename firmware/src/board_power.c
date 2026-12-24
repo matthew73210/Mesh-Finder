@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <zephyr/drivers/adc.h>
 #include <zephyr/drivers/gpio.h>
+#include <zephyr/drivers/regulator.h>
 #include <zephyr/kernel.h>
 #include <zephyr/sys/atomic.h>
 #include <zephyr/sys/poweroff.h>
@@ -11,7 +12,7 @@
 
 static const struct gpio_dt_spec fem_ctx = GPIO_DT_SPEC_GET(POWER_PINS, fem_ctx_gpios);
 static const struct gpio_dt_spec fem_supply = GPIO_DT_SPEC_GET(POWER_PINS, fem_supply_gpios);
-static const struct gpio_dt_spec gnss_supply = GPIO_DT_SPEC_GET(POWER_PINS, gnss_supply_gpios);
+static const struct device *const gnss_power = DEVICE_DT_GET(DT_NODELABEL(gnss_power));
 static const struct gpio_dt_spec gnss_reset = GPIO_DT_SPEC_GET(POWER_PINS, gnss_reset_gpios);
 static const struct gpio_dt_spec panel_supply = GPIO_DT_SPEC_GET(POWER_PINS, panel_supply_gpios);
 static const struct gpio_dt_spec button = GPIO_DT_SPEC_GET(DT_ALIAS(sw0), gpios);
@@ -79,6 +80,19 @@ int board_radio_tx_path(bool transmit)
 	return gpio_pin_set_dt(&fem_ctx, transmit);
 }
 
+int board_gnss_start(void)
+{
+	if (!device_is_ready(gnss_power) || !regulator_is_enabled(gnss_power) ||
+	    !gpio_is_ready_dt(&gnss_reset)) {
+		return -ENODEV;
+	}
+
+	/* NCS treats a fixed boot-on regulator as already enabled. Enforce the
+	 * ZephCore board's settle time before releasing the boot reset hold. */
+	k_usleep(DT_PROP(DT_NODELABEL(gnss_power), startup_delay_us));
+	return gpio_pin_set_dt(&gnss_reset, 0);
+}
+
 int board_arm_wake(void)
 {
 	const int pressed = gpio_pin_get_dt(&button);
@@ -95,7 +109,9 @@ void board_power_off(void)
 	gpio_pin_configure_dt(&radio_reset, GPIO_OUTPUT_ACTIVE);
 	gpio_pin_set_dt(&fem_supply, 0);
 	gpio_pin_set_dt(&gnss_reset, 1);
-	gpio_pin_set_dt(&gnss_supply, 0);
+	if (device_is_ready(gnss_power)) {
+		regulator_disable(gnss_power);
+	}
 	gpio_pin_set_dt(&panel_supply, 0);
 	sys_poweroff();
 }

@@ -38,6 +38,7 @@ Stage 4T reported continuous GNSS updates, zero satellites, and no fix after 10 
 
 - [x] Compare Mesh-Finder GNSS source with pinned MeshCore, ZephCore, and the Heltec schematic.
 - [x] Document what the UC6580 searches for, how it can reuse orbital data, and how the T096 powers the backup pin.
+- [x] Adapt the pinned ZephCore T096 rail and 10 ms settle interval and build a comparison UF2.
 - [ ] Compare verified cold starts and immediate restarts with a working reference.
 - [ ] Read the enabled constellation and frequency mask and capture any ephemeris diagnostics.
 - [ ] Obtain paired raw NMEA runs and isolate power-up timing or RF variables.
