@@ -68,7 +68,9 @@ Stage 4T reported continuous GNSS updates, zero satellites, and no fix after 10 
 - [x] Parse UC6580 satellite and signal IDs, including NavIC and SBAS reports, and make live fix status independent of stale GGA counters.
 - [ ] Compare live fix behavior with the working ZephCore build.
 - [x] Confirm a new hardware fix and 14 GPS-tagged packets on the standard Stage 6.3 build.
-- [ ] Verify sustained fix retention on the native driver.
+- [ ] Verify sustained fix retention on the native driver. Stage 7T capture again shows blank C/N0, `measured=0`, low peak C/N0 and fix loss. [Follow-up](../docs/stage-6.3-gnss.md#stage-7t-gnss-follow-up)
+- [ ] Test GNSS fully outdoors in open sky, screen toward the sky and antenna bracket clear of metal. Record placement and capture `data` at 1 minute and at first fix or 5 minutes.
+- [ ] Inspect the GNSS antenna resistor and LDS bracket connection. Try a suitable external L1/L5 antenna if open-sky reception stays weak, and consider Heltec's UC6580 clear/reset firmware before re-flashing Mesh-Finder.
 - [x] Restore separate action pages and the hold prompt. Add independent COG reporting, 10 Hz request with readback, and a provisional tracker map.
 - [ ] Verify the picker, 20-second cadence and tracker estimate with an in-range known repeater. The final field run had no selectable node.
 - [ ] Compare verified cold starts and immediate restarts with a working reference.

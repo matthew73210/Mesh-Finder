@@ -33,6 +33,8 @@
 - UC6580 GGA fields and position quality codes. [Unicore UFirebird II protocol specification](https://en.unicore.com/uploads/file/UFirebirdII%20Series%20Protocol%20Specification_EN_R1.5.pdf#page=18)
 - Stage 6.3 UC6580 satellite identifiers, receiver configuration and antenna guidance. [Unicore NMEA identifiers](https://en.unicore.com/uploads/file/UFirebirdII%20Series%20Protocol%20Specification_EN_R1.5.pdf#page=13) · [Unicore CFGSYS](https://en.unicore.com/uploads/file/UFB2%20Protocol/UFBII%20Protocol%20Specification%20EN/Unicore%20Messages/Configuration%20Messages/03-3-7%20CFGSYS.html) · [Heltec T096 product guidance](https://heltec.org/project/t096)
 - ADR-014 restored the SDK-provided `gnss-nmea-generic` driver from the pinned NCS Zephyr at `d3802faa1ae4b60a4434cd87329bd100164d8a91`. The firmware copies no driver source and links the SDK object. The NCS and Zephyr Apache-2.0 terms apply to the linked SDK code, and a copy of the Zephyr licence is kept at [firmware/licenses/Zephyr-LICENSE.txt](../firmware/licenses/Zephyr-LICENSE.txt). [Pinned driver](https://github.com/nrfconnect/sdk-zephyr/blob/d3802faa1ae4b60a4434cd87329bd100164d8a91/drivers/gnss/gnss_nmea_generic.c) · [Zephyr licence](../firmware/licenses/Zephyr-LICENSE.txt)
+- Heltec T096 GNSS placement, antenna and recovery guidance. [T096 GNSS FAQ](https://heltec.org/project/t096) · [UC6580 clear firmware](https://resource.heltec.cn/download/tools/UC6580_Clear_All.ino(1).uf2)
+- Independent T096 GNSS field report: blank C/N0 and no fix near a window; strong fix outdoors with the same build. [mcrs pull request 29](https://github.com/neilalexander/mcrs/pull/29)
 
 ## Localisation and propagation research
 

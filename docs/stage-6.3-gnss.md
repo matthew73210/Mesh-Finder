@@ -14,6 +14,21 @@ The operator reported a live fix at about 45 seconds and correct Course Over Gro
 
 Stage 6 is closed on that field result. Repeatable fix retention, a controlled comparison with ZephCore, and the reported idle lockup remain open. [Closeout](stage-6-history.md#stage-6-closeout)
 
+## Stage 7T GNSS follow-up
+
+the local field log repeats the weak-signal pattern. At export the receiver reported GGA fix quality 0, RMC status V, HDOP 99.99, 42 listed GSV entries with blank C/N0 (`cn0_db_hz=NA`, `tracked=0`), and `gnss_signal measured=0`. The screen "in view" count is the GSV list. It does not mean tracked satellites. Across the retained fix rows, solutions used 6–14 satellites with HDOP 1.22–14.46; 13 of 28 rows had HDOP above 4. The standard capture measured a peak C/N0 of 19 dB-Hz. Usable outdoor signals are usually about 35–45 dB-Hz.
+
+The current firmware path matches the pinned references: UART0 at 115200 baud on P0.23/P0.25, active-low enable on P0.06, active-low reset on P1.14 with a 10 ms delay, Vext on P0.26 high, nRF52 DC/DC `reg0` and `reg1` enabled, and the SDK `gnss-nmea-generic` driver. It does not write the receiver mask or rate. The earlier custom driver was removed in ADR-014. The receiver itself reports the no-fix quality and blank C/N0. The logs show no application-side rejection of a live fix.
+
+A separate public T096 test saw the same signature near a window: blank C/N0 and no fix in more than one firmware. Outdoors the same build got a 3D fix from 30 of 49 satellites, with 44 dB-Hz peak C/N0 and HDOP 0.59. This points to the RF path and placement, not the firmware. Heltec's T096 guidance also says a window is not sufficient: use open sky, point the screen toward the sky, and keep metal and the operator's body away from the LDS antenna on the plastic bracket beside the screen. The board connects the LDS antenna by default. A resistor selects the IPEX socket for an external antenna; check that resistor and the antenna connection. Heltec also lists a UC6580 clear/reset firmware to restore receiver defaults if the receiver state is suspect. [T096 test report](https://github.com/neilalexander/mcrs/pull/29) · [Heltec T096 guidance](https://heltec.org/project/t096) · [UC6580 clear firmware](https://resource.heltec.cn/download/tools/UC6580_Clear_All.ino(1).uf2)
+
+Next checks, in order:
+
+1. Repeat the capture fully outdoors in open sky. Hold the screen up toward the sky and keep the antenna bracket clear of metal, a case and the hand. Record the placement and orientation. Send `data` at about 1 minute and again at first fix or 5 minutes.
+2. Inspect the GNSS antenna resistor and the LDS bracket connection on the unit. If the board is set to the IPEX socket with no external antenna, restore the LDS path.
+3. If open-sky screen-up reception is still weak, try a suitable external L1/L5 antenna through the IPEX socket, and consider Heltec's UC6580 clear/reset firmware before re-flashing Mesh-Finder.
+4. If weak signals occur only with Bluetooth or the display active, compare builds with Bluetooth disabled and with the display blanked. The shared Vext rail and antenna placement are the leading hardware checks.
+
 ## Stage 6.2 field evidence
 
 The USB `data` export passed. It ended with `status=ok records=82 expected=82`. All 11 tagged rows have matching `history_fix` IDs, with fixes aged 30–957 ms at packet reception. Those fixes came from the earlier successful boot. The later walk recorded 19 RF-only packets, including matched repeater replies, through 293 seconds of that boot. The most recent live GPS snapshot, taken on the following boot at about 89 seconds, showed no first fix, zero satellites used and 12 reported entries with blank C/N₀. The previous acquisition at 129.018 seconds establishes that Mesh-Finder can get a fix on this T096. The latest result leaves acquisition repeatability and retention open.
