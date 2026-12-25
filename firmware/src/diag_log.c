@@ -69,6 +69,19 @@ int diag_log_open(void)
 	return rc;
 }
 
+int diag_log_clear(void)
+{
+	if (!ready) {
+		return -ENODEV;
+	}
+	const int rc = flash_area_erase(log_store.fap, 0, log_store.fap->fa_size);
+
+	if (rc != 0) {
+		return rc;
+	}
+	return diag_log_open();
+}
+
 static int append_view(struct diag_record_view *record)
 {
 	if (!ready) {

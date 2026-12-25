@@ -114,7 +114,7 @@ static void test_periodic(void)
 	};
 	size_t length = diag_record_pack(buffer, sizeof(buffer), &in);
 
-	CHECK(length == 249, "periodic record length");
+	CHECK(length == 252 && length % 4 == 0, "periodic record length aligned");
 	CHECK(diag_record_valid(buffer, length, NULL), "periodic record valid");
 	CHECK(diag_record_unpack(buffer, length, &out), "periodic record unpacks");
 	CHECK(out.id == 7 && out.boot == 3 && out.snapshot.t_ms == 123456,
@@ -151,7 +151,7 @@ static void test_tracker_event(void)
 	fill_snapshot(&in.snapshot);
 	size_t length = diag_record_pack(buffer, sizeof(buffer), &in);
 
-	CHECK(length == 279, "tracker event record length");
+	CHECK(length == 280 && length % 4 == 0, "tracker event length aligned");
 	CHECK(diag_record_unpack(buffer, length, &out), "tracker event unpacks");
 	CHECK(out.kind == DIAG_RECORD_TRACKER && out.event == DIAG_EVENT_REPLY,
 	      "tracker event kind and code");
@@ -166,10 +166,45 @@ static void test_tracker_event(void)
 	CHECK(length == 0, "short buffer rejected");
 }
 
+static void test_all_counts_aligned(void)
+{
+	uint8_t buffer[DIAG_MAX_RECORD_SIZE];
+	struct diag_record_view in = {
+		.id = 10,
+		.boot = 3,
+		.kind = DIAG_RECORD_PERIODIC,
+	};
+
+	fill_snapshot(&in.snapshot);
+	in.snapshot.tracker.sample_count = 0;
+	bool aligned = true;
+
+	for (unsigned int count = 0; count <= DIAG_MAX_SATELLITES; count++) {
+		in.satellite_count = (uint8_t)count;
+		size_t length = diag_record_pack(buffer, sizeof(buffer), &in);
+
+		aligned = aligned && length % 4 == 0 && diag_record_valid(buffer, length, NULL);
+	}
+	CHECK(aligned, "periodic record aligns for every satellite count");
+	aligned = true;
+	for (unsigned int samples = 0; samples <= TRACK_SAMPLE_CAPACITY; samples++) {
+		in.kind = DIAG_RECORD_TRACKER;
+		in.satellite_count = 0;
+		in.snapshot.tracker.sample_count = samples;
+		size_t length = diag_record_pack(buffer, sizeof(buffer), &in);
+
+		aligned = aligned && length % 4 == 0 && diag_record_valid(buffer, length, NULL);
+		in.kind = DIAG_RECORD_PERIODIC;
+		in.snapshot.tracker.sample_count = 0;
+	}
+	CHECK(aligned, "tracker record aligns for every sample count");
+}
+
 int main(void)
 {
 	test_periodic();
 	test_tracker_event();
+	test_all_counts_aligned();
 	printf(failures ? "%d failure(s)\n" : "all diagnostic record checks passed\n", failures);
 	return failures ? 1 : 0;
 }

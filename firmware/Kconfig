@@ -62,7 +62,7 @@ config MESH_FINDER_MENU_TIMEOUT_S
 
 config MESH_FINDER_FW_VERSION
 	string "Firmware version string"
-	default "0.7.4"
+	default "0.7.5"
 	help
 	  Version reported in the data export.
 

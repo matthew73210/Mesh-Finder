@@ -129,6 +129,9 @@ int history_open(void)
 {
 	uint32_t count = ARRAY_SIZE(sectors);
 	const int area = PARTITION_ID(survey_partition);
+
+	stored = 0;
+	last_id = 0;
 	int rc = flash_area_get_sectors(area, &count, sectors);
 
 	if (rc == 0) {
@@ -141,6 +144,19 @@ int history_open(void)
 	boot_id = last_id + 1;
 	ready = rc == 0;
 	return rc;
+}
+
+int history_clear(void)
+{
+	if (!ready) {
+		return -ENODEV;
+	}
+	const int rc = flash_area_erase(log_store.fap, 0, log_store.fap->fa_size);
+
+	if (rc != 0) {
+		return rc;
+	}
+	return history_open();
 }
 
 int history_append(const struct observation *packet, const struct evidence *evidence)

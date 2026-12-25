@@ -238,11 +238,6 @@ void track_record(struct track_position *track, const struct observation *packet
 	if (distance_squared(point, (struct track_point){0}) > 20000.0f * 20000.0f) {
 		return;
 	}
-	for (unsigned int i = 0; i < track->count; i++) {
-		if (distance_squared(point, track->samples[i].position) < 100.0f) {
-			return;
-		}
-	}
 	track->samples[track->next] = (struct track_sample){
 		.position = point, .rssi = packet->rssi_dbm, .packet = packet->number,
 	};

@@ -9,6 +9,7 @@
 enum { DIAG_PAGE_SIZE = 2 };
 
 int diag_log_open(void);
+int diag_log_clear(void);
 int diag_log_append_periodic(const struct diag_snapshot *snapshot,
 			     const struct diag_satellite *satellites, size_t satellite_count);
 int diag_log_append_tracker(const struct diag_snapshot *snapshot, uint8_t event);

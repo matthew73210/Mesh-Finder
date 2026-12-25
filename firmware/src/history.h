@@ -29,6 +29,7 @@ struct history_record {
 enum { HISTORY_PAGE_SIZE = 8 };
 
 int history_open(void);
+int history_clear(void);
 int history_append(const struct observation *packet, const struct evidence *evidence);
 int history_read(uint64_t after, struct history_record records[HISTORY_PAGE_SIZE], size_t *count);
 size_t history_count(void);

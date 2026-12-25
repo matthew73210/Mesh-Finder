@@ -8,13 +8,16 @@
  *   tracker snapshot: fixed fields, 86 bytes
  *   periodic: satellite_count * 5 bytes
  *   tracker event: target key[32], sample_count * 4 bytes
+ *   zero padding to a 4-byte boundary
  *   crc32[4] over all preceding bytes
+ * The nRF flash driver rejects writes whose length is not a multiple of 4.
  */
 enum {
 	HEADER_BYTES = 24,
 	GNSS_BYTES = 125,
 	TRACKER_BYTES = 86,
 	SATELLITE_BYTES = 5,
+	WRITE_ALIGN = 4,
 	CRC_BYTES = 4,
 	FIXED_BYTES = HEADER_BYTES + GNSS_BYTES + TRACKER_BYTES + CRC_BYTES,
 };
@@ -172,13 +175,16 @@ static float get_f32(struct reader *r)
 
 static size_t record_length(uint8_t kind, uint8_t satellites, uint8_t samples)
 {
+	size_t raw;
+
 	if (kind == DIAG_RECORD_PERIODIC) {
-		return FIXED_BYTES + (size_t)satellites * SATELLITE_BYTES;
+		raw = FIXED_BYTES + (size_t)satellites * SATELLITE_BYTES;
+	} else if (kind == DIAG_RECORD_TRACKER) {
+		raw = FIXED_BYTES + MESHCORE_KEY_BYTES + (size_t)samples * 4;
+	} else {
+		return 0;
 	}
-	if (kind == DIAG_RECORD_TRACKER) {
-		return FIXED_BYTES + MESHCORE_KEY_BYTES + (size_t)samples * 4;
-	}
-	return 0;
+	return (raw + WRITE_ALIGN - 1U) & ~(size_t)(WRITE_ALIGN - 1U);
 }
 
 size_t diag_record_pack(uint8_t *buffer, size_t capacity,
@@ -303,6 +309,9 @@ size_t diag_record_pack(uint8_t *buffer, size_t capacity,
 					     (((sat->azimuth >> 8) & 0x01u) << 7)));
 			put_u8(&w, (uint8_t)(sat->azimuth & 0xFFu));
 		}
+	}
+	while (w.pos < expected - CRC_BYTES) {
+		put_u8(&w, 0);
 	}
 	if (!w.ok || w.pos != expected - CRC_BYTES) {
 		return 0;
@@ -460,6 +469,11 @@ bool diag_record_unpack(const uint8_t *buffer, size_t length,
 			sat->elevation = angles & 0x7Fu;
 			sat->azimuth = (uint16_t)(((angles >> 7) & 0x01u) << 8) |
 				get_u8(&r);
+		}
+	}
+	while (r.pos < length - CRC_BYTES) {
+		if (get_u8(&r) != 0) {
+			r.ok = false;
 		}
 	}
 	return r.ok && r.pos == length - CRC_BYTES;

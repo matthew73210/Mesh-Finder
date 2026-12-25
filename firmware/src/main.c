@@ -1166,12 +1166,12 @@ static struct {
 	struct diag_record_view diag_page[DIAG_PAGE_SIZE];
 	size_t satellite_count, satellite_index, node_index;
 	size_t page_count, page_index, records, expected;
-	size_t diag_page_count, diag_page_index, diag_records, diag_expected;
+	size_t diag_page_count, diag_page_index, diag_records;
 	uint64_t end_id, cursor;
 	uint64_t diag_end_id, diag_cursor;
 	int64_t next_ms;
 	long ble_drops;
-	bool active, started;
+	bool active, started, diag_only;
 } data_export;
 
 static bool data_export_active(void)
@@ -1193,10 +1193,25 @@ static void start_data_export(struct console_outputs outputs)
 		data_export.expected = history_count();
 		data_export.end_id = history_last_id();
 	}
-	if (diag_storage_status == 0) {
-		data_export.diag_expected = diag_log_count();
-		data_export.diag_end_id = diag_log_last_id();
+	data_export.ble_drops = ble_console_drops();
+	data_export.active = true;
+}
+
+static void start_diag_export(struct console_outputs outputs, uint64_t after)
+{
+	if (data_export.active) {
+		output_line(outputs, "diag error=busy\n");
+		return;
 	}
+	if (diag_storage_status != 0) {
+		output_printf(outputs, "diag error=unavailable rc=%d\n", diag_storage_status);
+		return;
+	}
+	memset(&data_export, 0, sizeof(data_export));
+	data_export.outputs = outputs;
+	data_export.diag_only = true;
+	data_export.diag_cursor = after;
+	data_export.diag_end_id = diag_log_last_id();
 	data_export.ble_drops = ble_console_drops();
 	data_export.active = true;
 }
@@ -1204,10 +1219,18 @@ static void start_data_export(struct console_outputs outputs)
 static void finish_data_export(const char *status, int rc)
 {
 	output_printf(data_export.outputs,
-		      "data_end status=%s records=%u expected=%u rc=%d diag_records=%u diag_expected=%u\n",
-		      status, (unsigned int)data_export.records, (unsigned int)data_export.expected, rc,
-		      (unsigned int)data_export.diag_records,
-		      (unsigned int)data_export.diag_expected);
+		      "data_end status=%s records=%u expected=%u rc=%d\n",
+		      status, (unsigned int)data_export.records, (unsigned int)data_export.expected, rc);
+	data_export.active = false;
+}
+
+static void finish_diag_export(const char *status, int rc)
+{
+	output_printf(data_export.outputs,
+		      "diag_end status=%s records=%u after=%llu stored=%u rc=%d\n",
+		      status, (unsigned int)data_export.diag_records,
+		      (unsigned long long)data_export.diag_cursor,
+		      (unsigned int)diag_log_count(), rc);
 	data_export.active = false;
 }
 
@@ -1231,6 +1254,15 @@ static void service_data_export(struct console_outputs connected)
 	data_export.next_ms = now + (outputs.ble_session != 0 ? 100 : 10);
 	if (!data_export.started) {
 		data_export.started = true;
+		if (data_export.diag_only) {
+			output_printf(outputs,
+				      "diag_begin after=%llu stored=%u last_id=%llu init=%d errors=%u\n",
+				      (unsigned long long)data_export.diag_cursor,
+				      (unsigned int)diag_log_count(),
+				      (unsigned long long)diag_log_last_id(), diag_storage_status,
+				      diag_errors);
+			return;
+		}
 		output_printf(outputs, "data_begin records=%u through=%llu satellites=%u nodes=%u\n",
 			      (unsigned int)data_export.expected, (unsigned long long)data_export.end_id,
 			      (unsigned int)data_export.satellite_count,
@@ -1251,6 +1283,35 @@ static void service_data_export(struct console_outputs connected)
 		}
 		output_printf(outputs, "storage init=%d records=%u errors=%u\n",
 			      storage_status, (unsigned int)data_export.expected, storage_errors);
+		return;
+	}
+	if (data_export.diag_only) {
+		if (data_export.diag_cursor < data_export.diag_end_id) {
+			if (data_export.diag_page_index == data_export.diag_page_count) {
+				const int rc = diag_log_read(data_export.diag_cursor,
+							     data_export.diag_page,
+							     &data_export.diag_page_count);
+
+				if (rc != 0) {
+					finish_diag_export("read-error", rc);
+					return;
+				}
+				data_export.diag_page_index = 0;
+			}
+			if (data_export.diag_page_count > 0) {
+				const struct diag_record_view *entry =
+					&data_export.diag_page[data_export.diag_page_index];
+
+				if (entry->id <= data_export.diag_end_id) {
+					print_diag_entry(outputs, entry);
+					data_export.diag_cursor = entry->id;
+					data_export.diag_page_index++;
+					data_export.diag_records++;
+					return;
+				}
+			}
+		}
+		finish_diag_export("ok", 0);
 		return;
 	}
 	if (data_export.satellite_index < data_export.satellite_count) {
@@ -1284,44 +1345,14 @@ static void service_data_export(struct console_outputs connected)
 			return;
 		}
 	}
-	if (diag_storage_status == 0 && data_export.diag_cursor < data_export.diag_end_id) {
-		if (data_export.diag_page_index == data_export.diag_page_count) {
-			const int rc = diag_log_read(data_export.diag_cursor,
-						     data_export.diag_page,
-						     &data_export.diag_page_count);
-
-			if (rc != 0) {
-				finish_data_export("diag-read-error", rc);
-				return;
-			}
-			data_export.diag_page_index = 0;
-		}
-		if (data_export.diag_page_count > 0) {
-			const struct diag_record_view *entry =
-				&data_export.diag_page[data_export.diag_page_index];
-
-			if (entry->id <= data_export.diag_end_id) {
-				print_diag_entry(outputs, entry);
-				data_export.diag_cursor = entry->id;
-				data_export.diag_page_index++;
-				data_export.diag_records++;
-				return;
-			}
-		}
-		finish_data_export("incomplete", 0);
-		return;
-	}
 	if (outputs.ble_session != 0 && !ble_console_idle()) {
 		return;
 	}
 	const bool complete = data_export.records == data_export.expected &&
-		data_export.diag_records == data_export.diag_expected &&
 		(outputs.ble_session == 0 || data_export.ble_drops == ble_console_drops());
 
 	if (storage_status != 0) {
 		finish_data_export("storage-unavailable", storage_status);
-	} else if (diag_storage_status != 0) {
-		finish_data_export("diag-unavailable", diag_storage_status);
 	} else {
 		finish_data_export(complete ? "ok" : "incomplete", 0);
 	}
@@ -1335,9 +1366,12 @@ static void process_command(struct console_outputs outputs, char *text, int *rx_
 		return;
 	}
 	if (read_only && strcmp(text, "data") != 0 && strcmp(text, "history") != 0 &&
+	    strcmp(text, "diag") != 0 && strcmp(text, "clean") != 0 &&
 	    strcmp(text, "gps") != 0 && strcmp(text, "gnss") != 0 &&
 	    strcmp(text, "satellites") != 0 && strcmp(text, "nodes") != 0) {
-		output_line(outputs, "USB commands: data, history [after_id], gps, gnss, satellites [offset], nodes\n");
+		output_line(outputs,
+			    "USB commands: data, history [after_id], diag [after_id], clean, gps, gnss, "
+			    "satellites [offset], nodes\n");
 		return;
 	}
 	if (strcmp(text, "ping") == 0) {
@@ -1364,6 +1398,14 @@ static void process_command(struct console_outputs outputs, char *text, int *rx_
 		} else {
 			print_satellites(outputs, (size_t)cursor);
 		}
+	} else if (strcmp(text, "diag") == 0) {
+		uint64_t cursor;
+
+		if (!read_cursor(argument, &cursor)) {
+			output_line(outputs, "diag error=invalid-cursor\n");
+		} else {
+			start_diag_export(outputs, cursor);
+		}
 	} else if (strcmp(text, "menu-timeout") == 0) {
 		if (*argument != '\0') {
 			const size_t digits = strspn(argument, "0123456789");
@@ -1387,6 +1429,23 @@ static void process_command(struct console_outputs outputs, char *text, int *rx_
 		print_gps(outputs);
 	} else if (strcmp(text, "data") == 0) {
 		start_data_export(outputs);
+	} else if (strcmp(text, "clean") == 0) {
+		if (data_export.active) {
+			output_line(outputs, "clean error=busy\n");
+		} else {
+			const int history_rc = history_clear();
+			const int diag_rc = diag_log_clear();
+
+			storage_status = history_rc;
+			diag_storage_status = diag_rc;
+			if (history_rc == 0) {
+				storage_errors = 0;
+			}
+			if (diag_rc == 0) {
+				diag_errors = 0;
+			}
+			output_printf(outputs, "clean history_rc=%d diag_rc=%d\n", history_rc, diag_rc);
+		}
 	} else if (strcmp(text, "nodes") == 0) {
 		output_printf(outputs, "nodes count=%u\n", (unsigned int)nodes.count);
 		for (size_t i = 0; i < nodes.count; ++i) {
@@ -1402,7 +1461,8 @@ static void process_command(struct console_outputs outputs, char *text, int *rx_
 	} else {
 		output_line(outputs,
 			    "commands: discover, nodes, ping <key or name>, sleep, menu-timeout [seconds], "
-			    "gps, gnss, satellites [offset], history [after_id], data, tracker-stop\n");
+			    "gps, gnss, satellites [offset], history [after_id], data, diag [after_id], "
+			    "clean, tracker-stop\n");
 	}
 }
 

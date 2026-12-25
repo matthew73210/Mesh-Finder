@@ -206,15 +206,17 @@ static void test_gates_and_rollover(void)
 	CHECK(track.count == 1, "boundary HDOP accepted");
 
 	add_packet(&track, make_packet(10.0f, 5.0f, -50.0f, 2));
-	CHECK(track.count == 1, "point within 10 m rejected");
+	CHECK(track.count == 2, "close reply accepted");
+	add_packet(&track, make_packet(10.0f, 0.0f, -48.0f, 3));
+	CHECK(track.count == 3, "reply at existing point accepted");
 
 	for (unsigned int i = 1; i <= TRACK_SAMPLE_CAPACITY + 6; i++) {
 		const float east = 200.0f + 25.0f * (float)i;
 
-		add_packet(&track, make_packet(east, 0.0f, -50.0f, i + 2));
+		add_packet(&track, make_packet(east, 0.0f, -50.0f, i + 3));
 	}
 	CHECK(track.count == TRACK_SAMPLE_CAPACITY, "sample capacity held");
-	CHECK(track.next == (1 + TRACK_SAMPLE_CAPACITY + 6) % TRACK_SAMPLE_CAPACITY,
+	CHECK(track.next == (3 + TRACK_SAMPLE_CAPACITY + 6) % TRACK_SAMPLE_CAPACITY,
 	      "ring next pointer advances");
 }
 
