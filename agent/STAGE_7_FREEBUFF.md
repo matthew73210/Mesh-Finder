@@ -1,6 +1,6 @@
 # Stage 7 Freebuff · issue tracker
 
-Source: [general review](REVIEW.md).
+Source: [general review](Freebuff/REVIEW.md).
 Rule: this page tracks only issues found by Freebuff in the Stage 7 review.
 Project state, decisions, build records and tests are kept in the main `agent/` documents.
 
@@ -14,9 +14,9 @@ Project state, decisions, build records and tests are kept in the main `agent/` 
 | FB7-06 | Closed | Ignored `firmware/.DS_Store` present on disk. | No action needed. |
 | FB7-07 | Done | `track_samples` printed ring order. | Prints oldest first. |
 | FB7-08 | Done | Storage write errors were not shown on screen. | Packets page shows `E<count>`; status header shows `ST`. |
-| FB7-09 | Plan set | `main.c` is one 2,022-line file. | [Main split plan](MAIN_SPLIT_PLAN.md) written and linked from `TODO.md`. |
+| FB7-09 | Plan set | `main.c` is one 2,022-line file. | [Main split plan](Freebuff/MAIN_SPLIT_PLAN.md) written and linked from `TODO.md`. |
 | FB7-10 | Done | Tracker samples sit in RAM only. | Noted in the field log template and localisation document. |
 | FB7-11 | Open | Solver limits found in host tests: ring routes give an inverted solution; a target near a walked-area corner can get a wrong `solved` fit. | Route guidance added. Solver review tracked in `TODO.md`. |
 | FB7-12 | Done | Host-test route shape. | Tests use a rectangle route and pass. |
 
-Firmware version output (`firmware version=0.7.0`) and the radio profile lines are recorded in [DECISIONS.md](../DECISIONS.md#adr-016), [PROJECT_STATE.md](../PROJECT_STATE.md), and the Stage 7 verification section in [stage-7-localisation.md](../../docs/stage-7-localisation.md).
+Firmware version output (`firmware version=0.7.0`) and the radio profile lines are recorded in [DECISIONS.md](DECISIONS.md#adr-016), [PROJECT_STATE.md](PROJECT_STATE.md), and the Stage 7 verification section in [stage-7-localisation.md](../docs/stage-7-localisation.md).
