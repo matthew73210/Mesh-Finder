@@ -1,6 +1,6 @@
 # Stage 8 · main.c split pathway
 
-Status: plan only. Do not start until Stage 7T is closed and the operator approves Stage 8.
+Status: working plan only. Tracked in [TODO.md](../TODO.md) and referenced by [ARCHITECTURE.md](../ARCHITECTURE.md). Do not start until Stage 7T is closed and the operator approves Stage 8.
 Goal: reduce `firmware/src/main.c` (about 2,022 lines) in small, behaviour-preserving steps.
 Every step must build and keep the existing console output, screen pages and host checks unchanged.
 

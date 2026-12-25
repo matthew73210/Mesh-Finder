@@ -28,6 +28,13 @@
    - [x] **Stage 6.2 results recorded.** Saved fixes passed USB readback. Intermittent acquisition carries into Stage 6.3. [GNSS investigation](../docs/stage-6-gnss.md)
    - [x] **Stage 6.3 native-driver fix and COG confirmed by the operator.** [GNSS retest](../docs/stage-6.3-gnss.md#native-driver-field-result)
 7. [x] Mathematical localisation algorithm from GPS-tagged direct ping replies. [Stage 7 build](../docs/stage-7-localisation.md)
+   - [x] Add Kconfig region, frequency and TX power options, and print firmware version and radio profile in startup and `data`. [ADR-016](DECISIONS.md#adr-016)
+   - [x] Add host checks for the tracker model and survey fix age. Run with `tests/host/run.sh`.
+   - [x] Clean Stage 6.3 logs; print tracker samples oldest first; show storage errors on screen.
+   - [x] Note tracker RAM retention, radio profile fields and route guidance in the Stage 7 documents.
+   - [x] Set the Stage 8 `main.c` split pathway. [Split plan](Freebuff/MAIN_SPLIT_PLAN.md)
+   - [ ] Review the fit search and acceptance limits. Host tests showed a wrong `solved` result near a walked-area corner and a second exact solution for points on one circle.
+   - [ ] Measure the TX output at the default −9 dBm chip setting, or record it as unverified in the Stage 7T log.
    - [ ] **Stage 7T — test position, distance, bearing and estimate spread against a known repeater.**
 8. [ ] On-device user interface, including packet detail and satellite information screens.
 9. [ ] Hardware validation and field testing.

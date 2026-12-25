@@ -54,7 +54,7 @@ The final USB snapshot was taken before the live fix. It exported all 108 stored
 
 ## Stage 7T · Known-position repeater
 
-Track a stationary repeater of known position from a route with turns and points on more than one side. Check sample and reply counts, fit state, geodetic position, distance and true bearing from a known observer position. Record the ground-truth error and fit spread separately. Confirm a fresh GPS fix and use the accepted packet numbers to match GPS-tagged direct history rows.
+Before the walk, run `tests/host/run.sh` for the tracker and survey host checks. Use a route with turns that is not a ring around the start point. Track a stationary repeater of known position from a route with turns and points on more than one side. Check sample and reply counts, fit state, geodetic position, distance and true bearing from a known observer position. Record the ground-truth error, fit residual and fit spread separately. Confirm a fresh GPS fix and use the accepted packet numbers to match GPS-tagged direct history rows. Confirm that the startup and `data` output include `firmware version=0.7.0` and `radio profile region=EU868 freq_hz=869618000 bw_khz=62.5 sf=8 cr=4/5 tx_dbm=-9`. Record whether the TX output was measured.
 
 ## Prototype evidence and later tests
 
@@ -70,6 +70,7 @@ Stage 3 passed the standalone build and sanitized host checks for GNSS parsing, 
 | Physical transmitter identification | Compare signed adverts sent directly and through a known relay. Include collisions between short identifiers, remaining direct paths, and zero-count floods with different encoded hash sizes. Verify that insufficient evidence yields an ambiguous result. |
 | Active discovery | Test discovery against supported repeater and sensor firmware. Test the direct clock/status probe against a supported repeater. Verify tag matching, rejection of relayed replies as direct measurements, separate local and remote SNR, and retry and airtime bounds. |
 | Measurement persistence | Check that observations survive restart, and exercise full storage and interrupted writes. |
+| Host checks | Run `tests/host/run.sh`. It covers synthetic localisation, unknown power and exponent, an outlier, poor geometry, quality gates, ring rollover and GNSS fix age. |
 | Synthetic localisation datasets | Generate known positions and exact or noisy observations. Measure position error against ground truth using predetermined tolerances. |
 | Unknown transmitter power | Vary effective reference power while holding position and propagation exponent fixed and compare fitted values to ground truth. |
 | Unknown propagation exponent | Vary the exponent and test joint estimation with unknown power under known measurement geometry. |

@@ -84,3 +84,9 @@ The built-in UC6580 uses the pinned SDK’s `gnss-nmea-generic` driver. The app 
 ## Stage 7 on-device localisation
 
 The tracker fits a local horizontal position, effective reference RSSI and a bounded path-loss exponent using GPS-tagged, request-matched direct replies from the selected repeater. It profiles the radio parameters with robust regression at each search point. The map and console consume the solution only with adequate measurement geometry and model support. [Model and limits](../docs/stage-7-localisation.md)
+
+The radio region, frequency and chip TX power are Kconfig options. Startup and `data` report the firmware version and radio profile (ADR-016). Tracker samples live in RAM and clear on sleep or reboot.
+
+## Stage 8 preparation
+
+`main.c` holds boot, radio, storage, console, export, tracker timing and UI in one file. The planned split moves these into modules without changing behaviour. The working plan is [the main split pathway](Freebuff/MAIN_SPLIT_PLAN.md); the work is tracked in [TODO.md](TODO.md) under Stage 8 and needs operator approval before it starts.
