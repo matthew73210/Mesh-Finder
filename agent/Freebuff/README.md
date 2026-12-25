@@ -9,7 +9,7 @@ The project record lives in the main `agent/` files:
 - [ARCHITECTURE.md](../ARCHITECTURE.md) and [DECISIONS.md](../DECISIONS.md) for design and decisions.
 - [REFERENCES.md](../REFERENCES.md) for sources and licences.
 - [TEST_PLAN.md](../TEST_PLAN.md) for validation.
-- [STAGE_7_FREEBUFF.md](../STAGE_7_FREEBUFF.md) tracks issues found in the Stage 7 Freebuff review.
+- [ISSUE_TRACKER.md](../ISSUE_TRACKER.md) tracks issues found in the Stage 7 review.
 
 Files here:
 

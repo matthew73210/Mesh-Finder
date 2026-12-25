@@ -1,7 +1,7 @@
-# Stage 7 Freebuff · issue tracker
+# Issue tracker
 
 Source: [general review](Freebuff/REVIEW.md).
-Rule: this page tracks only issues found by Freebuff in the Stage 7 review.
+Rule: this page tracks only issues found in the Stage 7 review.
 Project state, decisions, build records and tests are kept in the main `agent/` documents.
 
 | ID | Status | Finding | Action taken |

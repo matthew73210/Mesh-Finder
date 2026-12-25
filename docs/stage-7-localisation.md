@@ -25,4 +25,4 @@ Sanitized host checks recovered two noise-free synthetic targets within 0.7 m us
 
 The T096 image built with nRF Connect SDK v3.4.3. Flash use was 268,944 bytes and RAM use was 150,724 bytes. The 538,112-byte UF2 matches the application HEX at `0x26000–0x67aff`, below the survey history partition. SHA-256 is `915940b9e7760cfdd3e63d3b91c1e6c7ddb9fe67d38b31ca44fec656b37c3959`.
 
-The Stage 7 Freebuff image adds the firmware version line and radio profile options. It was built with the same NCS v3.4.3 workspace. Flash use is 269,344 bytes and RAM use is 150,724 bytes. The 539,136-byte UF2 covers `0x26000–0x67cff`, below the survey history partition. SHA-256 is `cc6d957b70e03e38f16cf99823450d86d7733a9cc7cc35039e91ff7cd5e43e1a`.
+Stage 7 firmware `v0.7.0` adds the firmware version line and radio profile options. It was built with the same NCS v3.4.3 workspace. Flash use is 269,344 bytes and RAM use is 150,724 bytes. The 539,136-byte UF2 covers `0x26000–0x67cff`, below the survey history partition. SHA-256 is `cc6d957b70e03e38f16cf99823450d86d7733a9cc7cc35039e91ff7cd5e43e1a`.

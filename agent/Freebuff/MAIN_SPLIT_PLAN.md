@@ -19,7 +19,7 @@ Existing pure modules stay as they are: `survey.c`, `discovery.c`, `active.c`, `
 
 ## Step order
 
-1. **Add firmware/radio profile and version lines** (already done in Stage 7 Freebuff).
+1. **Add firmware/radio profile and version lines** (implemented in firmware `v0.7.0`).
 2. **Make state explicit.** Move state structs into `app_state.h` and pass a pointer to functions. No logic change.
 3. **Move console/export.** Export is the largest self-contained block. Keep the same line formats and `data_end` counts.
 4. **Move trader glue.** Keep the solver in `tracker_position.c`. Move navigation and console lines only.

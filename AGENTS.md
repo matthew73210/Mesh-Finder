@@ -6,6 +6,7 @@ Before making changes, read [PROJECT_STATE.md](agent/PROJECT_STATE.md), [TODO.md
 - [ARCHITECTURE.md](agent/ARCHITECTURE.md) and [DECISIONS.md](agent/DECISIONS.md) for requirements, open questions, and prior decisions.
 - [REFERENCES.md](agent/REFERENCES.md) for primary sources and dependency licensing.
 - [TEST_PLAN.md](agent/TEST_PLAN.md) for validation.
+- [ISSUE_TRACKER.md](agent/ISSUE_TRACKER.md) for review issue status.
 
 Zephyr with nRF Connect SDK is the selected Mesh-Finder firmware architecture. Obtain user approval before changing it.
 

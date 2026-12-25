@@ -1,6 +1,6 @@
 # General review · 2026-12-25
 
-Status: historical snapshot. Amendments are tracked in [STAGE_7_FREEBUFF.md](../STAGE_7_FREEBUFF.md) and the main `agent/` documents.
+Status: historical snapshot. Amendments are tracked in [ISSUE_TRACKER.md](../ISSUE_TRACKER.md) and the main `agent/` documents.
 
 Scope: repository state, agent documents, firmware sources under `firmware/src`, board files, and build configuration. Read-only review. No build, flash, or test was run.
 
