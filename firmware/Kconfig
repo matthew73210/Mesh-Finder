@@ -12,4 +12,44 @@ config MESH_FINDER_MENU_TIMEOUT_S
 	range 2 120
 	default 10
 
+config MESH_FINDER_FW_VERSION
+	string "Firmware version string"
+	default "0.7.0"
+	help
+	  Version reported in the data export.
+
+choice MESH_FINDER_REGION
+	prompt "Radio region preset"
+	default MESH_FINDER_REGION_EU_868
+	help
+	  Select the radio band for the field site. The UK and EU 869.40-869.65 MHz
+	  sub-band allows 500 mW e.r.p. with 10% duty cycle or less. Confirm the
+	  local rule and antenna gain before raising the transmit power.
+
+config MESH_FINDER_REGION_EU_868
+	bool "EU/UK 868 MHz"
+endchoice
+
+config MESH_FINDER_REGION_NAME
+	string
+	default "EU868" if MESH_FINDER_REGION_EU_868
+
+config MESH_FINDER_RADIO_FREQUENCY_HZ
+	int "LoRa carrier frequency in Hz"
+	depends on MESH_FINDER_REGION_EU_868
+	default 869618000
+	range 863000000 870000000
+	help
+	  The EU/UK preset uses 869.618 MHz inside the 869.40-869.65 MHz sub-band.
+
+config MESH_FINDER_RADIO_TX_POWER_DBM
+	int "SX1262 transmit power in dBm before the FEM"
+	default -9
+	range -9 22
+	help
+	  The Heltec T096 has a KCT8103L power amplifier after the SX1262. The
+	  radiated power is not this value. -9 dBm is the receive-only default and
+	  has not been measured for active transmit. Do not raise this value above
+	  the limit for the field region, including antenna gain.
+
 source "Kconfig.zephyr"

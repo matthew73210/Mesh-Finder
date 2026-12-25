@@ -34,12 +34,12 @@ static const struct gpio_dt_spec backlight =
 	GPIO_DT_SPEC_GET(DT_ALIAS(survey_backlight), gpios);
 
 static struct lora_modem_config listen_config = {
-	.frequency = 869618000,
+	.frequency = CONFIG_MESH_FINDER_RADIO_FREQUENCY_HZ,
 	.bandwidth = BW_62_KHZ,
 	.datarate = SF_8,
 	.coding_rate = CR_4_5,
 	.preamble_len = 32,
-	.tx_power = -9,
+	.tx_power = CONFIG_MESH_FINDER_RADIO_TX_POWER_DBM,
 	.tx = false,
 	.public_network = false,
 	.packet_crc_disable = false,
@@ -646,6 +646,19 @@ static void print_gnss_start(struct console_outputs outputs)
 		      gnss_start_status, device_is_ready(gps));
 }
 
+static void print_radio_profile(struct console_outputs outputs)
+{
+	output_printf(outputs,
+		      "radio profile region=%s freq_hz=%u bw_khz=62.5 sf=8 cr=4/5 tx_dbm=%d\n",
+		      CONFIG_MESH_FINDER_REGION_NAME, listen_config.frequency,
+		      listen_config.tx_power);
+}
+
+static void print_firmware_version(struct console_outputs outputs)
+{
+	output_printf(outputs, "firmware version=%s stage=7\n", CONFIG_MESH_FINDER_FW_VERSION);
+}
+
 static bool course_available(const struct survey_fix *fix)
 {
 	/* A single-antenna GNSS course is a direction of travel. */
@@ -718,11 +731,14 @@ static void print_tracker_position(struct console_outputs outputs)
 	}
 	char packets[TRACK_SAMPLE_CAPACITY * 11 + 1];
 	size_t written = 0;
+	const unsigned int oldest = fit->count < TRACK_SAMPLE_CAPACITY ? 0 : fit->next;
 
 	packets[0] = '\0';
 	for (unsigned int i = 0; i < fit->count; i++) {
+		const unsigned int index = (oldest + i) % TRACK_SAMPLE_CAPACITY;
+
 		written += snprintk(packets + written, sizeof(packets) - written,
-				     "%s%u", i == 0 ? "" : ",", fit->samples[i].packet);
+				     "%s%u", i == 0 ? "" : ",", fit->samples[index].packet);
 	}
 	output_printf(outputs, "track_samples packets=%s\n", packets);
 	output_printf(outputs, "track_map fix=%d estimate=%d distance_m=%d bearing_deg=%d "
@@ -869,6 +885,8 @@ static void service_data_export(struct console_outputs connected)
 			      (unsigned int)data_export.expected, (unsigned long long)data_export.end_id,
 			      (unsigned int)data_export.satellite_count,
 			      (unsigned int)data_export.nodes.count);
+		print_firmware_version(outputs);
+		print_radio_profile(outputs);
 		print_gps(outputs);
 		print_tracker_position(outputs);
 		const int battery_mv = board_battery_mv();
@@ -1337,7 +1355,8 @@ static int show_status(const struct survey_state *status, const char *gnss,
 		snprintk(signal_line, sizeof(signal_line), "%d dBm %d dB",
 			 status->latest_packet.rssi_dbm, status->latest_packet.snr_db);
 	}
-	snprintk(header, sizeof(header), "Mesh-Finder%s", ble_streaming ? " BT" : "");
+	snprintk(header, sizeof(header), "Mesh-Finder%s",
+		 storage_status != 0 || storage_errors != 0 ? " ST" : (ble_streaming ? " BT" : ""));
 	const char *lines[] = {header, radio_line, gps_line, count_line, signal_line};
 
 	return render_normal_lines(lines);
@@ -1471,7 +1490,12 @@ static int show_packets(const struct survey_state *status)
 
 	snprintk(totals, sizeof(totals), "RX %u", packet->number);
 	if (storage_status == 0) {
-		snprintk(stored, sizeof(stored), "Stored %u", (unsigned int)history_count());
+		if (storage_errors != 0) {
+			snprintk(stored, sizeof(stored), "Stored %u E%u",
+				 (unsigned int)history_count(), storage_errors);
+		} else {
+			snprintk(stored, sizeof(stored), "Stored %u", (unsigned int)history_count());
+		}
 	} else {
 		snprintk(stored, sizeof(stored), "Storage error");
 	}
@@ -1956,6 +1980,8 @@ int main(void)
 			}
 
 			if (new_listener) {
+				print_firmware_version(outputs);
+				print_radio_profile(outputs);
 				print_gnss_start(outputs);
 				output_printf(outputs,
 					      "Mesh-Finder stage=7 mode=%s t_ms=%lld ready=%d config=%d rx=%d"
