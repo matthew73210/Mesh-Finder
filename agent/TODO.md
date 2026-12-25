@@ -34,8 +34,10 @@
    - [x] Note tracker RAM retention, radio profile fields and route guidance in the Stage 7 documents.
    - [x] Show tracker ping events and collection count on screen. [Stage 7 `v0.7.1` build](../docs/stage-7-localisation.md#verification) ready for retest.
    - [x] Make Bluetooth an off-by-default build option (`CONFIG_MESH_FINDER_BLE`) with a GNSS warning in Kconfig, build log and startup. Build the `v0.7.2` no-Bluetooth GNSS test UF2 with the standard `gnss-nmea-generic` driver. [Build](../docs/stage-6.3-gnss.md#no-bluetooth-gnss-test-build-v072)
-   - [ ] Test the `v0.7.2` no-Bluetooth build on the T096: record time to first fix, measured satellites and fix retention.
-   - [ ] If `v0.7.2` is still weak, build and test a screen/backlight auto-off variant (ZephCore uses 10 s) and an optional CWOUT interference diagnostic. Compare with the screen on, same boot and position. [Remaining candidates](../docs/stage-6.3-gnss.md#possible-issues-and-remedies-after-reference-review)
+   - [x] Log GNSS, position, satellite, counter, battery and tracker data to a 320 KiB flash diagnostic ring at 1 Hz, and include it in `data`. Build the `v0.7.3` test UF2. [Persistent diagnostic log](../docs/stage-7-localisation.md#persistent-diagnostic-log)
+   - [ ] Test the `v0.7.3` no-Bluetooth build on the T096: record time to first fix, measured satellites and fix retention.
+   - [ ] Verify the `v0.7.3` diagnostic log on hardware: start tracking, send `data`, reboot, send `data` again and confirm stored `diag_*` records with `data_end status=ok`.
+   - [ ] If `v0.7.3` is still weak, build and test a screen/backlight auto-off variant (ZephCore uses 10 s) and an optional CWOUT interference diagnostic. Compare with the screen on, same boot and position. [Remaining candidates](../docs/stage-6.3-gnss.md#possible-issues-and-remedies-after-reference-review)
    - [ ] Recheck tracker ping cadence, on-screen ping events and estimated distance with a fresh fix and two-sided route.
    - [ ] Check whether the HDOP limit of 4 or the walked route blocked the estimate in the field log.
    - [x] Set the Stage 8 `main.c` split pathway. [Split plan](Freebuff/MAIN_SPLIT_PLAN.md)
@@ -83,7 +85,7 @@ Stage 4T reported continuous GNSS updates, zero satellites, and no fix after 10 
 - [x] Observe native acquisition and correct course while moving. Operator reported a fix in about 45 seconds.
 - [ ] Read the enabled constellation and frequency mask and capture any ephemeris diagnostics.
 - [ ] Obtain paired raw NMEA runs and isolate power-up timing or RF variables.
-- [ ] Compare GNSS performance on the same hardware with BLE enabled and disabled. The `v0.7.2` build has Bluetooth off; enable it with `CONFIG_MESH_FINDER_BLE=y` for the paired comparison.
+- [ ] Compare GNSS performance on the same hardware with BLE enabled and disabled. The default build from `v0.7.2` onward has Bluetooth off; enable it with `CONFIG_MESH_FINDER_BLE=y` for the paired comparison.
 - [ ] Investigate potential RF interference, power supply noise, and firmware resource conflicts.
 
 ## Field follow-ups carried forward

@@ -22,6 +22,7 @@
 #include "active.h"
 #include "board_power.h"
 #include "history.h"
+#include "diag_log.h"
 #include "satellites.h"
 #include "field_display.h"
 #include "tracker_position.h"
@@ -62,6 +63,9 @@ static bool sleep_requested;
 static uint32_t rejected_adverts;
 static uint32_t storage_errors;
 static int storage_status;
+static int diag_storage_status;
+static uint32_t diag_errors;
+static int64_t next_diag_ms;
 static int gnss_start_status;
 
 enum screen_page {
@@ -106,6 +110,8 @@ static void format_hold_hint(char hint[20], const char *idle, const char *ready)
 static void draw_hold_footer(const char *idle, const char *ready);
 static void field_header(const char *title, const char *detail);
 static const char *gps_status(const struct survey_state *status, int64_t now_ms);
+static void log_tracker_event(uint8_t event);
+static bool data_export_active(void);
 
 enum exchange_kind { EXCHANGE_IDLE, EXCHANGE_DISCOVER, EXCHANGE_PING };
 
@@ -355,6 +361,7 @@ static void process_active_reply(struct console_outputs outputs, const struct re
 			tracker.last_rssi = frame->packet.rssi_dbm;
 			tracker.last_snr = frame->packet.snr_db;
 			track_record(&tracker.position, &frame->packet);
+			log_tracker_event(DIAG_EVENT_REPLY);
 		}
 		set_feedback("Ping reply");
 		finish_exchange();
@@ -535,12 +542,14 @@ static void start_tracker(struct console_outputs outputs, const struct meshcore_
 	snprintk(tracker.name, sizeof(tracker.name), "%s", node->name);
 	bin2hex(tracker.key, sizeof(tracker.key), key, sizeof(key));
 	output_printf(outputs, "tracker_start node=%s interval_ms=%u\n", key, TRACK_INTERVAL_MS);
+	log_tracker_event(DIAG_EVENT_START);
 	return_to_normal(PAGE_TRACKER);
 }
 
 static void stop_tracker(struct console_outputs outputs)
 {
 	if (tracker.enabled) {
+		log_tracker_event(DIAG_EVENT_STOP);
 		tracker.enabled = false;
 		exchange.tracked = false;
 		output_printf(outputs, "tracker_stop sent=%u replies=%u\n", tracker.sent, tracker.replies);
@@ -753,6 +762,134 @@ static void print_tracker_position(struct console_outputs outputs)
 		      (int)lroundf(nav.offset.east), (int)lroundf(nav.offset.north));
 }
 
+static size_t fill_diag_snapshot(struct diag_snapshot *snap, struct diag_satellite *diag_sats)
+{
+	static struct gnss_satellite rows[SATELLITE_CAPACITY];
+	const int64_t now = k_uptime_get();
+	const struct survey_state status = survey_snapshot();
+	const struct survey_fix *fix = &status.latest_fix;
+	struct satellite_summary sky;
+	const enum fix_state state = survey_fix_state(&status, now);
+	const bool fresh = state == FIX_FRESH;
+	const size_t count = satellites_snapshot(diag_sats != NULL ? rows : NULL, &sky);
+	const int battery_mv = board_battery_mv();
+
+	memset(snap, 0, sizeof(*snap));
+	snap->t_ms = now;
+	snap->fix_state = (uint8_t)state;
+	snap->fix = *fix;
+	snap->cog_valid = fresh && course_available(fix);
+	snap->updates = status.gnss_updates;
+	snap->rx = status.latest_packet.number;
+	snap->tagged = status.tagged_packets;
+	snap->stored = (uint32_t)history_count();
+	snap->used = fresh ? fix->satellites : 0;
+	snap->visible = (uint16_t)sky.visible;
+	snap->signal_rows = (uint16_t)count;
+	snap->measured = (uint16_t)sky.measured_signals;
+	snap->peak_cn0 = sky.peak_cn0;
+	snap->boot_peak_cn0 = sky.boot_peak_cn0;
+	snap->last_signal_age_ms = sky.boot_peak_cn0 ?
+		(int32_t)(k_uptime_get_32() - sky.last_signal_ms) : -1;
+	snap->ttff_ms = status.first_fix_ms ? status.first_fix_ms : -1;
+	snap->fix_age_ms = fix->valid ? now - fix->acquired_ms : -1;
+	snap->battery_mv = battery_mv > 0 ? (int16_t)battery_mv : -1;
+	snap->nodes = (uint16_t)nodes.count;
+	snap->storage_errors = storage_errors;
+	snap->console_drops = (int32_t)atomic_get(&console_drops);
+	snap->advert_drops = (int32_t)atomic_get(&advert_drops);
+	snap->rejected_adverts = rejected_adverts;
+	snap->ble_drops = (int32_t)ble_console_drops();
+	snap->command_drops = (int32_t)ble_console_command_drops();
+	snap->diag_errors = diag_errors;
+	if (diag_sats != NULL) {
+		for (size_t i = 0; i < count && i < DIAG_MAX_SATELLITES; i++) {
+			const struct gnss_satellite *row = &rows[i];
+			struct diag_satellite *dst = &diag_sats[i];
+
+			dst->system = (uint16_t)row->system;
+			dst->prn = row->prn;
+			dst->snr = row->snr;
+			dst->elevation = row->elevation;
+			dst->azimuth = row->azimuth;
+			dst->is_tracked = row->is_tracked;
+			dst->is_corrected = row->is_corrected;
+			dst->has_signal = satellite_has_signal(row) ? 1 : 0;
+		}
+	}
+	if (tracker.enabled) {
+		const struct track_position *p = &tracker.position;
+		const struct track_navigation nav = tracker_navigation(fix, fresh);
+		struct diag_tracker_snapshot *t = &snap->tracker;
+		const unsigned int oldest = p->count < TRACK_SAMPLE_CAPACITY ? 0 : p->next;
+
+		t->enabled = true;
+		t->status = (uint8_t)p->status;
+		t->count = (uint8_t)p->count;
+		t->next = (uint8_t)p->next;
+		t->inliers = (uint16_t)p->inliers;
+		t->replies = tracker.replies;
+		t->sent = tracker.sent;
+		memcpy(t->key, tracker.key, sizeof(t->key));
+		t->lat_ndeg = p->lat_ndeg;
+		t->lon_ndeg = p->lon_ndeg;
+		t->last_sample_ms = p->last_sample_ms;
+		t->estimate_east = p->estimate.east;
+		t->estimate_north = p->estimate.north;
+		t->east_scale = p->east_scale;
+		t->error_m = p->error_m;
+		t->path_loss = p->path_loss;
+		t->reference_dbm = p->reference_dbm;
+		t->residual_db = p->residual_db;
+		t->map_fix = fresh;
+		t->map_estimate = nav.available;
+		t->map_relative_known = nav.relative_known;
+		t->map_distance = nav.available ? (int32_t)lroundf(nav.distance) : -1;
+		t->map_bearing = nav.bearing_known ? nav.bearing : -1;
+		t->map_relative = nav.relative;
+		t->map_east = nav.available ? (int32_t)lroundf(nav.offset.east) : 0;
+		t->map_north = nav.available ? (int32_t)lroundf(nav.offset.north) : 0;
+		t->sample_count = p->count;
+		for (unsigned int i = 0; i < p->count; i++) {
+			const unsigned int index = (oldest + i) % TRACK_SAMPLE_CAPACITY;
+
+			t->samples[i] = p->samples[index].packet;
+		}
+	}
+	return count;
+}
+
+static void log_tracker_event(uint8_t event)
+{
+	if (diag_storage_status != 0 || data_export_active()) {
+		return;
+	}
+	static struct diag_snapshot snap;
+
+	fill_diag_snapshot(&snap, NULL);
+	const int rc = diag_log_append_tracker(&snap, event);
+
+	if (rc != 0) {
+		diag_errors++;
+	}
+}
+
+static void log_periodic_snapshot(void)
+{
+	if (diag_storage_status != 0 || data_export_active()) {
+		return;
+	}
+	static struct diag_snapshot snap;
+	static struct diag_satellite sats[DIAG_MAX_SATELLITES];
+	const size_t count = fill_diag_snapshot(&snap, sats);
+	const int rc = diag_log_append_periodic(&snap, sats,
+						MIN(count, (size_t)DIAG_MAX_SATELLITES));
+
+	if (rc != 0) {
+		diag_errors++;
+	}
+}
+
 static void print_gps(struct console_outputs outputs)
 {
 	const struct survey_state status = survey_snapshot();
@@ -819,6 +956,199 @@ static void print_satellites(struct console_outputs outputs, size_t offset)
 		      (unsigned int)sky.visible, (unsigned int)count, (unsigned int)end);
 }
 
+static const char *diag_fix_state_name(uint8_t state)
+{
+	switch (state) {
+	case FIX_FRESH:
+		return "fix";
+	case FIX_STALE:
+		return "stale";
+	case FIX_UNAVAILABLE:
+		return "no-fix";
+	case FIX_WAITING:
+		return "waiting";
+	default:
+		return "unknown";
+	}
+}
+
+static const char *diag_kind_name(uint8_t kind)
+{
+	switch (kind) {
+	case DIAG_RECORD_PERIODIC:
+		return "periodic";
+	case DIAG_RECORD_TRACKER:
+		return "tracker";
+	default:
+		return "unknown";
+	}
+}
+
+static const char *diag_event_name(uint8_t event)
+{
+	switch (event) {
+	case DIAG_EVENT_NONE:
+		return "none";
+	case DIAG_EVENT_START:
+		return "start";
+	case DIAG_EVENT_STOP:
+		return "stop";
+	case DIAG_EVENT_REPLY:
+		return "reply";
+	default:
+		return "unknown";
+	}
+}
+
+static void print_diag_entry(struct console_outputs outputs,
+			     const struct diag_record_view *entry)
+{
+	const struct diag_snapshot *s = &entry->snapshot;
+	const struct diag_tracker_snapshot *t = &s->tracker;
+	const unsigned long long id = entry->id;
+	const unsigned long long boot = entry->boot;
+	const long long t_ms = (long long)s->t_ms;
+	const char *kind = diag_kind_name(entry->kind);
+	const char *event = diag_event_name(entry->event);
+	const int peak = s->measured != 0 ? (int)s->peak_cn0 : -1;
+	const int boot_peak = s->boot_peak_cn0 != 0 ? (int)s->boot_peak_cn0 : -1;
+
+	output_printf(outputs,
+		      "diag_gnss id=%llu boot=%llu kind=%s event=%s t_ms=%lld state=%s "
+		      "fix_valid=%d status=%u quality=%u cog_valid=%d updates=%u rx=%u tagged=%u "
+		      "stored=%u used=%u visible=%u signal_rows=%u measured=%u\n",
+		      id, boot, kind, event, t_ms, diag_fix_state_name(s->fix_state),
+		      s->fix.valid ? 1 : 0, s->fix.status, s->fix.quality, s->cog_valid ? 1 : 0,
+		      s->updates, s->rx, s->tagged, s->stored, s->used, s->visible,
+		      s->signal_rows, s->measured);
+	output_printf(outputs,
+		      "diag_signal id=%llu boot=%llu t_ms=%lld peak_cn0_db_hz=%d "
+		      "boot_peak_cn0_db_hz=%d last_signal_age_ms=%d hdop_x1000=%u "
+		      "ttff_ms=%lld fix_age_ms=%lld battery_mv=%d\n",
+		      id, boot, t_ms, peak, boot_peak, s->last_signal_age_ms,
+		      s->fix.hdop_milli, (long long)s->ttff_ms, (long long)s->fix_age_ms,
+		      (int)s->battery_mv);
+	output_printf(outputs,
+		      "diag_counters id=%llu boot=%llu t_ms=%lld nodes=%u storage_errors=%u "
+		      "console_drops=%ld advert_drops=%ld rejected_adverts=%u ble_drops=%ld "
+		      "command_drops=%ld diag_errors=%u\n",
+		      id, boot, t_ms, s->nodes, s->storage_errors,
+		      (long)s->console_drops, (long)s->advert_drops, s->rejected_adverts,
+		      (long)s->ble_drops, (long)s->command_drops, s->diag_errors);
+	if (s->fix.valid) {
+		output_printf(outputs,
+			      "diag_position id=%llu boot=%llu t_ms=%lld lat_ndeg=%lld "
+			      "lon_ndeg=%lld altitude_mm=%d geoid_mm=%d speed_mm_s=%d "
+			      "bearing_mdeg=%d cog_valid=%d utc_date=%02u-%02u-%02u "
+			      "utc_ms=%u rmc_fields=%d\n",
+			      id, boot, t_ms, (long long)s->fix.latitude_ndeg,
+			      (long long)s->fix.longitude_ndeg, s->fix.altitude_mm,
+			      s->fix.geoid_mm,
+			      s->fix.speed_mm_s == UINT32_MAX ? -1 : (int)s->fix.speed_mm_s,
+			      s->fix.bearing_mdeg == UINT32_MAX ? -1 : (int)s->fix.bearing_mdeg,
+			      s->cog_valid ? 1 : 0, s->fix.utc_year, s->fix.utc_month,
+			      s->fix.utc_day, s->fix.utc_ms_of_day, s->fix.utc_day != 0 ? 1 : 0);
+	}
+	if (entry->kind == DIAG_RECORD_TRACKER) {
+		char key[2 * MESHCORE_KEY_BYTES + 1];
+
+		bin2hex(t->key, sizeof(t->key), key, sizeof(key));
+		output_printf(outputs,
+			      "diag_track_event id=%llu boot=%llu t_ms=%lld event=%s node=%s\n",
+			      id, boot, t_ms, event, key);
+	}
+	if (entry->kind == DIAG_RECORD_TRACKER || t->enabled) {
+		const bool solved = t->status == TRACK_SOLVED &&
+			s->t_ms >= t->last_sample_ms && s->t_ms - t->last_sample_ms <= 300000;
+		const char *status = t->status == TRACK_SOLVED && !solved ?
+			"stale" : (t->status <= TRACK_SOLVED ?
+			track_fit_status_name((enum track_fit_status)t->status) : "unknown");
+
+		output_printf(outputs,
+			      "diag_track_fit id=%llu boot=%llu t_ms=%lld enabled=%d status=%s "
+			      "samples=%u next=%u replies=%u sent=%u inliers=%u\n",
+			      id, boot, t_ms, t->enabled ? 1 : 0, status, t->count,
+			      t->next, t->replies, t->sent, t->inliers);
+		if (solved) {
+			struct track_position position = {
+				.lat_ndeg = t->lat_ndeg,
+				.lon_ndeg = t->lon_ndeg,
+				.estimate = {.east = t->estimate_east, .north = t->estimate_north},
+				.east_scale = t->east_scale,
+			};
+			int64_t lat, lon;
+
+			track_coordinates(&position, &lat, &lon);
+			output_printf(outputs,
+				      "diag_track_position id=%llu boot=%llu t_ms=%lld lat_ndeg=%lld "
+				      "lon_ndeg=%lld spread_m=%d exponent_x100=%d reference_dbm_x10=%d "
+				      "residual_db_x10=%d inliers=%u\n",
+				      id, boot, t_ms, (long long)lat, (long long)lon,
+				      (int)ceilf(t->error_m), (int)lroundf(100 * t->path_loss),
+				      (int)lroundf(10 * t->reference_dbm),
+				      (int)lroundf(10 * t->residual_db), t->inliers);
+		}
+		output_printf(outputs,
+			      "diag_track_map id=%llu boot=%llu t_ms=%lld fix=%d estimate=%d "
+			      "distance_m=%d bearing_deg=%d relative_known=%d relative_deg=%d "
+			      "east_m=%d north_m=%d\n",
+			      id, boot, t_ms, t->map_fix ? 1 : 0, t->map_estimate ? 1 : 0,
+			      t->map_distance, t->map_bearing, t->map_relative_known ? 1 : 0,
+			      t->map_relative, t->map_east, t->map_north);
+	}
+	if (entry->kind == DIAG_RECORD_TRACKER && t->sample_count > 0) {
+		for (size_t first = 0; first < t->sample_count; first += 8) {
+			const size_t end = MIN(first + 8, t->sample_count);
+			char packets[128];
+			size_t written = 0;
+
+			packets[0] = '\0';
+			for (size_t i = first; i < end; i++) {
+				written += snprintk(packets + written, sizeof(packets) - written,
+						     "%s%u", i == first ? "" : ",", t->samples[i]);
+			}
+			output_printf(outputs,
+				      "diag_track_samples id=%llu boot=%llu t_ms=%lld first=%u "
+				      "count=%u packets=%s\n",
+				      id, boot, t_ms, (unsigned int)first,
+				      (unsigned int)t->sample_count, packets);
+		}
+	}
+	if (entry->kind == DIAG_RECORD_PERIODIC) {
+		if (entry->satellite_count == 0) {
+			output_printf(outputs,
+				      "diag_satellites id=%llu boot=%llu t_ms=%lld first=0 total=0 rows=\n",
+				      id, boot, t_ms);
+		}
+		for (size_t first = 0; first < entry->satellite_count; first += 7) {
+			const size_t end = MIN(first + 7, (size_t)entry->satellite_count);
+			char rows[256];
+			size_t written = 0;
+
+			rows[0] = '\0';
+			for (size_t i = first; i < end; i++) {
+				const struct diag_satellite *sat = &entry->satellites[i];
+				char cn0[4] = "NA";
+
+				if (sat->has_signal) {
+					snprintk(cn0, sizeof(cn0), "%u", sat->snr);
+				}
+				written += snprintk(rows + written, sizeof(rows) - written,
+						    "%s%s:%u:%s:%u:%u:%u:%u:%u",
+						    i == first ? "" : ",",
+						    satellite_system((enum gnss_system)sat->system),
+						    sat->prn, cn0, sat->elevation, sat->azimuth,
+						    sat->has_signal, sat->is_tracked, sat->is_corrected);
+			}
+			output_printf(outputs,
+				      "diag_satellites id=%llu boot=%llu t_ms=%lld first=%u "
+				      "total=%u rows=%s\n",
+				      id, boot, t_ms, (unsigned int)first,
+				      (unsigned int)entry->satellite_count, rows);
+		}
+	}
+}
+
 static void print_node_row(struct console_outputs outputs, const struct meshcore_advert *node)
 {
 	char key[MESHCORE_KEY_BYTES * 2 + 1];
@@ -833,13 +1163,21 @@ static struct {
 	struct discovery nodes;
 	struct gnss_satellite satellites[SATELLITE_CAPACITY];
 	struct history_record page[HISTORY_PAGE_SIZE];
+	struct diag_record_view diag_page[DIAG_PAGE_SIZE];
 	size_t satellite_count, satellite_index, node_index;
 	size_t page_count, page_index, records, expected;
+	size_t diag_page_count, diag_page_index, diag_records, diag_expected;
 	uint64_t end_id, cursor;
+	uint64_t diag_end_id, diag_cursor;
 	int64_t next_ms;
 	long ble_drops;
 	bool active, started;
 } data_export;
+
+static bool data_export_active(void)
+{
+	return data_export.active;
+}
 
 static void start_data_export(struct console_outputs outputs)
 {
@@ -855,14 +1193,21 @@ static void start_data_export(struct console_outputs outputs)
 		data_export.expected = history_count();
 		data_export.end_id = history_last_id();
 	}
+	if (diag_storage_status == 0) {
+		data_export.diag_expected = diag_log_count();
+		data_export.diag_end_id = diag_log_last_id();
+	}
 	data_export.ble_drops = ble_console_drops();
 	data_export.active = true;
 }
 
 static void finish_data_export(const char *status, int rc)
 {
-	output_printf(data_export.outputs, "data_end status=%s records=%u expected=%u rc=%d\n",
-		      status, (unsigned int)data_export.records, (unsigned int)data_export.expected, rc);
+	output_printf(data_export.outputs,
+		      "data_end status=%s records=%u expected=%u rc=%d diag_records=%u diag_expected=%u\n",
+		      status, (unsigned int)data_export.records, (unsigned int)data_export.expected, rc,
+		      (unsigned int)data_export.diag_records,
+		      (unsigned int)data_export.diag_expected);
 	data_export.active = false;
 }
 
@@ -879,11 +1224,11 @@ static void service_data_export(struct console_outputs connected)
 		data_export.active = false;
 		return;
 	}
-	if (now < data_export.next_ms || (outputs.ble_session != 0 && !ble_console_has_room(16))) {
+	if (now < data_export.next_ms || (outputs.ble_session != 0 && !ble_console_has_room(28))) {
 		return;
 	}
 	/* Leave time for the transport to drain and the main loop to store new packets. */
-	data_export.next_ms = now + 100;
+	data_export.next_ms = now + (outputs.ble_session != 0 ? 100 : 10);
 	if (!data_export.started) {
 		data_export.started = true;
 		output_printf(outputs, "data_begin records=%u through=%llu satellites=%u nodes=%u\n",
@@ -894,6 +1239,9 @@ static void service_data_export(struct console_outputs connected)
 		print_radio_profile(outputs);
 		print_gps(outputs);
 		print_tracker_position(outputs);
+		output_printf(outputs, "diag_log init=%d records=%u last_id=%llu errors=%u\n",
+			      diag_storage_status, (unsigned int)diag_log_count(),
+			      (unsigned long long)diag_log_last_id(), diag_errors);
 		const int battery_mv = board_battery_mv();
 
 		if (battery_mv > 0) {
@@ -936,14 +1284,44 @@ static void service_data_export(struct console_outputs connected)
 			return;
 		}
 	}
+	if (diag_storage_status == 0 && data_export.diag_cursor < data_export.diag_end_id) {
+		if (data_export.diag_page_index == data_export.diag_page_count) {
+			const int rc = diag_log_read(data_export.diag_cursor,
+						     data_export.diag_page,
+						     &data_export.diag_page_count);
+
+			if (rc != 0) {
+				finish_data_export("diag-read-error", rc);
+				return;
+			}
+			data_export.diag_page_index = 0;
+		}
+		if (data_export.diag_page_count > 0) {
+			const struct diag_record_view *entry =
+				&data_export.diag_page[data_export.diag_page_index];
+
+			if (entry->id <= data_export.diag_end_id) {
+				print_diag_entry(outputs, entry);
+				data_export.diag_cursor = entry->id;
+				data_export.diag_page_index++;
+				data_export.diag_records++;
+				return;
+			}
+		}
+		finish_data_export("incomplete", 0);
+		return;
+	}
 	if (outputs.ble_session != 0 && !ble_console_idle()) {
 		return;
 	}
 	const bool complete = data_export.records == data_export.expected &&
+		data_export.diag_records == data_export.diag_expected &&
 		(outputs.ble_session == 0 || data_export.ble_drops == ble_console_drops());
 
 	if (storage_status != 0) {
 		finish_data_export("storage-unavailable", storage_status);
+	} else if (diag_storage_status != 0) {
+		finish_data_export("diag-unavailable", diag_storage_status);
 	} else {
 		finish_data_export(complete ? "ok" : "incomplete", 0);
 	}
@@ -1361,7 +1739,8 @@ static int show_status(const struct survey_state *status, const char *gnss,
 			 status->latest_packet.rssi_dbm, status->latest_packet.snr_db);
 	}
 	snprintk(header, sizeof(header), "Mesh-Finder%s",
-		 storage_status != 0 || storage_errors != 0 ? " ST" : (ble_streaming ? " BT" : ""));
+		 storage_status != 0 || storage_errors != 0 || diag_storage_status != 0 ||
+		 diag_errors != 0 ? " ST" : (ble_streaming ? " BT" : ""));
 	const char *lines[] = {header, radio_line, gps_line, count_line, signal_line};
 
 	return render_normal_lines(lines);
@@ -1910,6 +2289,7 @@ int main(void)
 {
 	gnss_start_status = board_gnss_start();
 	storage_status = history_open();
+	diag_storage_status = diag_log_open();
 	int config_result = -ENODEV;
 	int rx_result = -ENODEV;
 	const bool radio_ready = device_is_ready(radio);
@@ -2016,6 +2396,8 @@ int main(void)
 					      ble_console_command_drops(), ui.menu_timeout_s);
 				output_printf(outputs, "storage init=%d records=%u errors=%u\n",
 					      storage_status, (unsigned int)history_count(), storage_errors);
+				output_printf(outputs, "diag_log init=%d records=%u errors=%u\n",
+					      diag_storage_status, (unsigned int)diag_log_count(), diag_errors);
 				const int battery_mv = board_battery_mv();
 
 				if (battery_mv > 0) {
@@ -2057,6 +2439,10 @@ int main(void)
 		} else {
 			service_tracker(outputs, &rx_result);
 			service_data_export(outputs);
+			if (k_uptime_get() >= next_diag_ms) {
+				next_diag_ms = k_uptime_get() + 1000;
+				log_periodic_snapshot();
+			}
 		}
 		previous = outputs;
 		if (!ui.dirty || ble_console_passkey() >= 0) {

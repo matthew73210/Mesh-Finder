@@ -75,7 +75,7 @@ Authenticated Bluetooth UART commands start bounded transactions from the main l
 
 ## Zephyr Stage 6 history
 
-The LoRa callback queues each packet's observation and any candidate advert or active response together. The main loop classifies that evidence and writes a single checksummed record per observation to an application-owned FCB partition. Bluetooth and read-only USB serial clients page by record ID. The GPS screens read the existing fix stream and a recent NMEA GSV satellite snapshot. The field UI draws directly to the ST7735 in RGB565. The repeater menu saves full keys for stable selection and confirms the target before sending. [Stage 6 field menu and storage](../docs/stage-6-history.md)
+The LoRa callback queues each packet's observation and any candidate advert or active response together. The main loop classifies that evidence and writes a single checksummed record per observation to an application-owned FCB partition. A second application-owned FCB partition holds the 1 Hz diagnostic log (ADR-018). Bluetooth and read-only USB serial clients page by record ID. The GPS screens read the existing fix stream and a recent NMEA GSV satellite snapshot. The field UI draws directly to the ST7735 in RGB565. The repeater menu saves full keys for stable selection and confirms the target before sending. [Stage 6 field menu and storage](../docs/stage-6-history.md)
 
 ## Stage 6.3 UC6580 receiver support
 
@@ -85,7 +85,7 @@ The built-in UC6580 uses the pinned SDK’s `gnss-nmea-generic` driver. The app 
 
 The tracker fits a local horizontal position, effective reference RSSI and a bounded path-loss exponent using GPS-tagged, request-matched direct replies from the selected repeater. It profiles the radio parameters with robust regression at each search point. The map and console consume the solution only with adequate measurement geometry and model support. [Model and limits](../docs/stage-7-localisation.md)
 
-The radio region, frequency and chip TX power are Kconfig options. Startup and `data` report the firmware version and radio profile (ADR-016). Tracker samples live in RAM and clear on sleep or reboot.
+The radio region, frequency and chip TX power are Kconfig options. Startup and `data` report the firmware version and radio profile (ADR-016). The live tracker samples live in RAM and clear on sleep or reboot. A separate 320 KiB diagnostic FCB partition persists a 1 Hz GNSS and satellite snapshot plus tracker snapshots and start, stop and reply events for readback in `data` (ADR-018).
 
 ## Stage 8 preparation
 

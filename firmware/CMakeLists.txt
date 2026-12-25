@@ -9,7 +9,8 @@ if(CONFIG_BT)
 endif()
 
 target_sources(app PRIVATE src/main.c src/survey.c src/field_display.c src/ble_console.c
-  src/active.c src/board_power.c src/command.c src/history.c src/satellites.c src/tracker_position.c)
+  src/active.c src/board_power.c src/command.c src/history.c src/diag_record.c
+  src/diag_log.c src/satellites.c src/tracker_position.c)
 
 # Use Monocypher for MeshCore identity operations.
 set(MONOCYPHER_SRC "${ZEPHYR_BASE}/../modules/lib/monocypher/src")

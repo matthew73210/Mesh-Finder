@@ -11,3 +11,9 @@ cc -std=c11 -Wall -Wextra -Werror -I "$root/firmware/src" \
   -lm -o "$out"
 "$out"
 rm -f "$out"
+cc -std=c11 -Wall -Wextra -Werror -I "$root/firmware/src" \
+  "$root/tests/host/test_diag.c" \
+  "$root/firmware/src/diag_record.c" \
+  -o "${out}_diag"
+"${out}_diag"
+rm -f "${out}_diag"
