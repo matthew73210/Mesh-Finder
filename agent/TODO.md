@@ -24,14 +24,14 @@
    - [x] Verify storage initialization and history readback covering two boot IDs on the T096.
    - [x] Add a consolidated `data` export with GPS-tagged and RF-only measurements.
    - [x] Verify a complete USB `data` export and saved fix rows on the T096. Bluetooth export retest remains open.
-   - [ ] **Stage 6T — retest the picker, tracker cadence, page rotation, battery voltage, and paired USB/BLE history across sleep and reboot.**
+   - [x] **Stage 6T closed by operator acceptance with field follow-ups.** [Closeout](../docs/stage-6-history.md#stage-6-closeout)
    - [x] **Stage 6.2 results recorded.** Saved fixes passed USB readback. Intermittent acquisition carries into Stage 6.3. [GNSS investigation](../docs/stage-6-gnss.md)
-   - [ ] **Stage 6.3 — verify UC6580 constellation settings, repeatable GNSS acquisition and retention.** [GNSS review and test](../docs/stage-6.3-gnss.md)
+   - [x] **Stage 6.3 native-driver fix and COG confirmed by the operator.** [GNSS retest](../docs/stage-6.3-gnss.md#native-driver-field-result)
 7. [ ] Mathematical localisation algorithm.
 8. [ ] On-device user interface, including packet detail and satellite information screens.
 9. [ ] Hardware validation and field testing.
 
-Stage 5 is closed. Stage 6T is partially validated. [Test instructions](../docs/stage-6-history.md#stage-6t-test)
+Stage 6 is closed with the field follow-ups below. Stage 7 awaits approval.
 
 <a id="deferred-gnss-regression"></a>
 
@@ -59,13 +59,19 @@ Stage 4T reported continuous GNSS updates, zero satellites, and no fix after 10 
 - [x] Confirm a new hardware fix and 14 GPS-tagged packets on the standard Stage 6.3 build.
 - [ ] Verify sustained fix retention on the native driver.
 - [x] Restore separate action pages and the hold prompt. Add independent COG reporting, 10 Hz request with readback, and a provisional tracker map.
-- [ ] Verify action pages, course at walking speed, actual GNSS rate, and the tracker estimate against a known repeater.
+- [ ] Verify the picker, 20-second cadence and tracker estimate with an in-range known repeater. The final field run had no selectable node.
 - [ ] Compare verified cold starts and immediate restarts with a working reference.
 - [x] Analyse the 43-second retest. Record 1 Hz GGA, two FAIL replies, and no measured signals at export.
 - [x] Keep acquisition read-only and gate rate changes on sustained fix and readback. Show measured satellites in the shorter screen rotation.
 - [x] Restore the official Zephyr generic driver and retain Sat signals using its satellite callback.
-- [ ] Verify native acquisition on hardware, including boot peak C/N₀ and live fix.
+- [x] Observe native acquisition and correct course while moving. Operator reported a fix in about 45 seconds.
 - [ ] Read the enabled constellation and frequency mask and capture any ephemeris diagnostics.
 - [ ] Obtain paired raw NMEA runs and isolate power-up timing or RF variables.
 - [ ] Compare GNSS performance on the same hardware with BLE enabled and disabled.
 - [ ] Investigate potential RF interference, power supply noise, and firmware resource conflicts.
+
+## Field follow-ups carried forward
+
+- [ ] Reproduce the reported lockup after about 20 minutes idle. Record the active page and transport and whether USER and USB respond. No lockup-time capture is available.
+- [ ] Compare USB and iPhone BLE exports on the native build across a deliberate sleep/wake or reboot.
+- [ ] Verify circular flash history on the physical T096 under sustained input. Rotation and torn-write recovery passed with simulated NOR flash.

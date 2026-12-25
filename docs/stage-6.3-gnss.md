@@ -8,6 +8,12 @@ The generic driver is passive on this board. It leaves the receiver's current ra
 
 The nRF Connect SDK v3.4.3 image links the SDK's `gnss_nmea_generic.c` object. It uses 267,188 bytes of flash and 150,596 bytes of RAM. The 534,528-byte UF2 matches the application HEX at `0x26000–0x673ff`, below the history partition. SHA-256 is `204338be898cade989233f8508d750f96ffe5469af73bdc8d56d9d7c56224e63`. Host checks passed for satellite caching and export, BLE backpressure, and NOR history recovery. Live GNSS acquisition on this image still needs hardware evidence.
 
+## Native-driver field result
+
+The operator reported a live fix at about 45 seconds and correct Course Over Ground while moving. The USB snapshot verifies `driver=gnss-nmea-generic rc=0 ready=1` and successful readback of all 108 records. It was taken while the GPS still reported no fix and before any packets arrived on that boot. The exact first-fix time and the later live course are operator observations. The early snapshot contains unusually high signal values and SDK satellite IDs that remain unverified. It cannot establish a calibrated C/N₀ or a live fix from the log alone.
+
+Stage 6 is closed on that field result. Repeatable fix retention, a controlled comparison with ZephCore, and the reported idle lockup remain open. [Closeout](stage-6-history.md#stage-6-closeout)
+
 ## Stage 6.2 field evidence
 
 The USB `data` export passed. It ended with `status=ok records=82 expected=82`. All 11 tagged rows have matching `history_fix` IDs, with fixes aged 30–957 ms at packet reception. Those fixes came from the earlier successful boot. The later walk recorded 19 RF-only packets, including matched repeater replies, through 293 seconds of that boot. The most recent live GPS snapshot, taken on the following boot at about 89 seconds, showed no first fix, zero satellites used and 12 reported entries with blank C/N₀. The previous acquisition at 129.018 seconds establishes that Mesh-Finder can get a fix on this T096. The latest result leaves acquisition repeatability and retention open.

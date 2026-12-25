@@ -70,6 +70,18 @@ The later console verifies `storage init=0 records=22 errors=0`, and `history` r
 
 GNSS position acquisition failed despite satellite visibility. The detailed satellite readings, reference comparison, and controlled hardware checks are recorded in the GNSS investigation. Multi-target picker confirmation, the 20-second tracker, circular page rotation, and physical battery voltage accuracy still need a retest. · [GNSS investigation](stage-6-gnss.md)
 
+## Stage 6 closeout
+
+Stage 6 is accepted with field follow-ups. The standard image uses the official Zephyr generic GNSS driver. The operator confirmed a live fix after about 45 seconds and correct Course Over Ground while moving. [GNSS field result](stage-6.3-gnss.md#native-driver-field-result)
+
+The final USB `data` snapshot completed with `status=ok records=108 expected=108 rc=0`. It exported IDs 1–108 across nine boots. All 25 historical GPS-tagged records had matching fix IDs. The snapshot began before the new fix. Storage reported zero errors and the current boot had no new packets or nodes in the export. The operator was too far from the node to choose it, so this run did not exercise the picker or position estimate with an in-range target.
+
+The operator also reported that the unit became unresponsive after roughly 20 minutes idle. It is an open reliability issue with no capture at the time of the lockup. USER Sleep is an explicit action. Device idle alone does not explain the reported behavior. Paired iPhone BLE and USB readback across deliberate sleep or reboot remains a separate hardware follow-up.
+
+**History is circular.** The 64 KiB flash partition discards the oldest sector when it needs space, keeping roughly 500 recent packets, with or without GPS tags. The simulated NOR check verified rotation, pagination of 530 retained records and recovery from an interrupted append. The latest hardware export held 108 records, below capacity. Survey history persists across reboot. The tracker’s separate position estimator keeps up to 24 samples in RAM for the current tracking session. [Flash rotation code](../firmware/src/history.c#L146) · [Tracker sample ring](../firmware/src/tracker_position.c#L157)
+
+The native fix, COG and history readback support progressing to Stage 7. The in-range tracker and idle reliability checks remain open for field testing.
+
 ## Build and verification
 
 The standalone firmware builds for `heltec_t096` with pinned nRF Connect SDK v3.4.3. See the [standalone build instructions](stage-2-zephyr.md#build). A host test using Zephyr FCB with simulated NOR flash verified a torn append, restart, signed-coordinate and metric round trips, ring rotation, and cursor pagination. Physical GPS screens, storage, and sleep/reboot persistence await Stage 6T.
