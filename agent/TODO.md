@@ -27,11 +27,12 @@
    - [x] **Stage 6T closed by operator acceptance with field follow-ups.** [Closeout](../docs/stage-6-history.md#stage-6-closeout)
    - [x] **Stage 6.2 results recorded.** Saved fixes passed USB readback. Intermittent acquisition carries into Stage 6.3. [GNSS investigation](../docs/stage-6-gnss.md)
    - [x] **Stage 6.3 native-driver fix and COG confirmed by the operator.** [GNSS retest](../docs/stage-6.3-gnss.md#native-driver-field-result)
-7. [ ] Mathematical localisation algorithm.
+7. [x] Mathematical localisation algorithm from GPS-tagged direct ping replies. [Stage 7 build](../docs/stage-7-localisation.md)
+   - [ ] **Stage 7T — test position, distance, bearing and estimate spread against a known repeater.**
 8. [ ] On-device user interface, including packet detail and satellite information screens.
 9. [ ] Hardware validation and field testing.
 
-Stage 6 is closed with the field follow-ups below. Stage 7 awaits approval.
+Stage 6 is closed with the field follow-ups below. Stage 7T awaits hardware results.
 
 <a id="deferred-gnss-regression"></a>
 

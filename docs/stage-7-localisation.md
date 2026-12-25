@@ -1,0 +1,24 @@
+# Stage 7 · Localisation from direct ping replies
+
+Select a stationary repeater on Track, then open Track map. After enough usable replies, the page shows estimated horizontal distance and true bearing or a turn relative to Course Over Ground. The north-up ring puts the current T096 fix in cyan and the estimated repeater in amber. The Bluetooth or USB `data` export includes estimated latitude and longitude and the diagnostics below. The 20-second tracker uses the existing targeted ping path and the official Zephyr GNSS driver.
+
+## Measurement and model
+
+The estimator receives only matched direct replies to the selected target's tracker pings. A reply is eligible if the existing packet observation supplied a fresh GNSS tag and HDOP is greater than zero and at most 4. A new point must be at least 10 m from each retained point. The tracker keeps up to 24 samples in RAM and starts a fresh set for each target selection. Packet history continues to preserve RF-only observations and records that the estimator skipped.
+
+We project coordinates into a local east/north plane. The fit estimates horizontal position, effective reference RSSI at 1 m and the path-loss exponent. At each position candidate, bounded robust regression fits the two radio parameters in the model `RSSI = reference - 10 × exponent × log10(distance in metres)`. The exponent ranges from 1 to 5. The distance term has a 5 m floor, and residuals above 4 dB have reduced influence. A coarse search and three refinements evaluate the fit. Round-trip time and SNR remain in the observations. Range comes from the fitted position and current GNSS position. [RSS localisation with unknown path loss and power](https://pmc.ncbi.nlm.nih.gov/articles/PMC5038730/)
+
+The fit requires at least eight independent positions with two-dimensional coverage. A poor residual, an exponent pinned at a bound, a broad alternative region, or a plausible solution at the search boundary suppresses the estimate. The reported spread in metres measures the range of nearby grid candidates that fit almost as well. It is an approximate model diagnostic with no calibrated confidence level. Terrain, obstructions, antenna orientation and reflections can bias the entire fit. The map withholds bearing guidance inside the estimated spread and withholds relative turns while stationary. It hides an estimate after five minutes without a new usable point.
+
+## Console output
+
+- `track_fit` names the selected repeater and gives the sample count, replies and fit state. `collecting`, `poor-geometry`, `poor-fit` and `ambiguous` distinguish why a position is unavailable.
+- `track_position` gives the estimated absolute position, spread, exponent, effective reference RSSI, robust residual and inlier count when a current solution exists.
+- `track_samples` lists the accepted packet numbers from the current boot. Look for their matching `history` and `history_fix` rows.
+- `track_map` gives current-fix availability, horizontal range, true bearing and relative turn. Distance or bearing equal to `-1` is unavailable.
+
+## Verification
+
+Sanitized host checks recovered two noise-free synthetic targets within 0.7 m using different unknown effective power and propagation exponents. A 21-sample route with up to 2 dB of regular perturbation and a 19 dB outlier recovered the synthetic target within 2.2 m. These errors apply to the generated model. The checks also covered straight and distant paths, high noise, GPS quality gating, duplicate positions, sample rollover, longitude wrapping, bearing and COG, and suppressing guidance inside the spread or after expiry. Physical accuracy remains open.
+
+The T096 image built with nRF Connect SDK v3.4.3. Flash use was 268,944 bytes and RAM use was 150,724 bytes. The 538,112-byte UF2 matches the application HEX at `0x26000–0x67aff`, below the survey history partition. SHA-256 is `915940b9e7760cfdd3e63d3b91c1e6c7ddb9fe67d38b31ca44fec656b37c3959`.

@@ -52,6 +52,10 @@ Use the standard UF2. Open Sat signals and leave the T096 screen-up on battery. 
 
 The final USB snapshot was taken before the live fix. It exported all 108 stored records and all 25 matched historical fix rows. The operator then confirmed a fix at about 45 seconds and correct COG in motion. An in-range tracker test, a paired USB/BLE export and a reported idle lockup carry forward. [Stage 6 closeout](../docs/stage-6-history.md#stage-6-closeout)
 
+## Stage 7T · Known-position repeater
+
+Track a stationary repeater of known position from a route with turns and points on more than one side. Check sample and reply counts, fit state, geodetic position, distance and true bearing from a known observer position. Record the ground-truth error and fit spread separately. Confirm a fresh GPS fix and use the accepted packet numbers to match GPS-tagged direct history rows.
+
 ## Prototype evidence and later tests
 
 Stages 0 and 1 validated documentation, repository metadata, and source evidence. Stage 2 completed the reference and standalone builds, static receive-only checks, and host mock checks. See the [Stage 2 build record](../docs/stage-2-build.md). For future runs, record the commit, test conditions, results, and failures. For hardware runs, also record the board revision, firmware versions, regional configuration, and radio gain settings.

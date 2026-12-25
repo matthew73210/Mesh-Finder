@@ -80,3 +80,7 @@ The LoRa callback queues each packet's observation and any candidate advert or a
 ## Stage 6.3 UC6580 receiver support
 
 The built-in UC6580 uses the pinned SDK’s `gnss-nmea-generic` driver. The app consumes Zephyr’s public navigation and satellite callbacks for tagging and display. The firmware leaves rate and constellation control to the receiver. Vext and the backlight stay on during GNSS acquisition. The tracker map fits direct GPS-tagged RSSI samples for the current target and withholds an estimate when geometry or fit quality is insufficient. [Stage 6.3 review](../docs/stage-6.3-gnss.md)
+
+## Stage 7 on-device localisation
+
+The tracker fits a local horizontal position, effective reference RSSI and a bounded path-loss exponent using GPS-tagged, request-matched direct replies from the selected repeater. It profiles the radio parameters with robust regression at each search point. The map and console consume the solution only with adequate measurement geometry and model support. [Model and limits](../docs/stage-7-localisation.md)

@@ -659,15 +659,21 @@ struct track_navigation {
 	int bearing;
 	int relative;
 	bool available;
+	bool bearing_known;
 	bool relative_known;
 };
+
+static bool track_estimate_current(const struct track_position *track)
+{
+	return track->status == TRACK_SOLVED && k_uptime_get() - track->last_sample_ms <= 300000;
+}
 
 static struct track_navigation tracker_navigation(const struct survey_fix *fix, bool fresh)
 {
 	const struct track_position *track = &tracker.position;
 	struct track_navigation nav = {0};
 
-	if (!fresh || !track->estimated || k_uptime_get() - track->last_sample_ms > 300000) {
+	if (!fresh || !track_estimate_current(track)) {
 		return nav;
 	}
 	const struct track_point own = track_project(track, fix);
@@ -677,7 +683,8 @@ static struct track_navigation tracker_navigation(const struct survey_fix *fix, 
 	nav.offset.north = track->estimate.north - own.north;
 	nav.distance = hypotf(nav.offset.east, nav.offset.north);
 	nav.bearing = ((int)lroundf(atan2f(nav.offset.east, nav.offset.north) * 57.2957795f) + 360) % 360;
-	nav.relative_known = course_available(fix) && nav.distance >= 5;
+	nav.bearing_known = nav.distance > fmaxf(5.0f, track->error_m);
+	nav.relative_known = nav.bearing_known && course_available(fix);
 	if (nav.relative_known) {
 		nav.relative = (nav.bearing - (int)((fix->bearing_mdeg + 500U) / 1000U) + 540) % 360 - 180;
 	}
@@ -692,15 +699,36 @@ static void print_tracker_position(struct console_outputs outputs)
 	const struct survey_state status = survey_snapshot();
 	const bool fresh = survey_fix_state(&status, k_uptime_get()) == FIX_FRESH;
 	const struct track_navigation nav = tracker_navigation(&status.latest_fix, fresh);
+	const struct track_position *fit = &tracker.position;
+	char key[2 * MESHCORE_KEY_BYTES + 1];
 
-	output_printf(outputs,
-		      "track_map samples=%u replies=%u fix=%d estimate=%d distance_m=%d bearing_deg=%d "
-		      "relative_known=%d relative_deg=%d spread_m=%d east_m=%d north_m=%d\n",
-		      tracker.position.count, tracker.replies, fresh, nav.available,
-		      nav.available ? (int)lroundf(nav.distance) : -1,
-		      nav.available && nav.distance >= 5 ? nav.bearing : -1,
-		      nav.relative_known, nav.relative,
-		      nav.available ? (int)ceilf(tracker.position.error_m) : -1,
+	bin2hex(tracker.key, sizeof(tracker.key), key, sizeof(key));
+	output_printf(outputs, "track_fit node=%s status=%s samples=%u replies=%u\n",
+		      key, fit->status == TRACK_SOLVED && !track_estimate_current(fit) ?
+		      "stale" : track_fit_status_name(fit->status), fit->count, tracker.replies);
+	if (track_estimate_current(fit)) {
+		int64_t lat, lon;
+
+		track_coordinates(fit, &lat, &lon);
+		output_printf(outputs, "track_position lat_ndeg=%lld lon_ndeg=%lld spread_m=%d "
+			      "exponent_x100=%d reference_dbm_x10=%d residual_db_x10=%d inliers=%u\n",
+			      (long long)lat, (long long)lon, (int)ceilf(fit->error_m),
+			      (int)lroundf(100 * fit->path_loss), (int)lroundf(10 * fit->reference_dbm),
+			      (int)lroundf(10 * fit->residual_db), fit->inliers);
+	}
+	char packets[TRACK_SAMPLE_CAPACITY * 11 + 1];
+	size_t written = 0;
+
+	packets[0] = '\0';
+	for (unsigned int i = 0; i < fit->count; i++) {
+		written += snprintk(packets + written, sizeof(packets) - written,
+				     "%s%u", i == 0 ? "" : ",", fit->samples[i].packet);
+	}
+	output_printf(outputs, "track_samples packets=%s\n", packets);
+	output_printf(outputs, "track_map fix=%d estimate=%d distance_m=%d bearing_deg=%d "
+		      "relative_known=%d relative_deg=%d east_m=%d north_m=%d\n",
+		      fresh, nav.available, nav.available ? (int)lroundf(nav.distance) : -1,
+		      nav.bearing_known ? nav.bearing : -1, nav.relative_known, nav.relative,
 		      (int)lroundf(nav.offset.east), (int)lroundf(nav.offset.north));
 }
 
@@ -1604,8 +1632,8 @@ static int show_track_map(const struct survey_fix *fix, const char *gnss)
 
 			snprintk(range, sizeof(range), "~%u.%u km", hectometres / 10U, hectometres % 10U);
 		}
-		if (nav.distance < 5) {
-			snprintk(turn, sizeof(turn), "Near estimate");
+		if (!nav.bearing_known) {
+			snprintk(turn, sizeof(turn), "Within spread");
 		} else if (nav.relative_known) {
 			const int angle = abs(nav.relative);
 
@@ -1615,7 +1643,28 @@ static int show_track_map(const struct survey_fix *fix, const char *gnss)
 			snprintk(turn, sizeof(turn), "To %03d deg T", nav.bearing);
 		}
 	} else {
-		snprintk(range, sizeof(range), "%s", fresh ? "No estimate" : "GPS no fix");
+		const char *message = "GPS no fix";
+
+		if (fresh) {
+			switch (tracker.position.status) {
+			case TRACK_COLLECTING:
+				message = "Collect replies";
+				break;
+			case TRACK_GEOMETRY:
+				message = "Change route";
+				break;
+			case TRACK_POOR_FIT:
+				message = "RSSI unstable";
+				break;
+			case TRACK_AMBIGUOUS:
+				message = "Need wider walk";
+				break;
+			case TRACK_SOLVED:
+				message = "Estimate stale";
+				break;
+			}
+		}
+		snprintk(range, sizeof(range), "%s", message);
 		snprintk(turn, sizeof(turn), "Points %u", tracker.position.count);
 	}
 	if (fresh && course_available(fix)) {
@@ -1909,7 +1958,7 @@ int main(void)
 			if (new_listener) {
 				print_gnss_start(outputs);
 				output_printf(outputs,
-					      "Mesh-Finder stage=6.3 mode=%s t_ms=%lld ready=%d config=%d rx=%d"
+					      "Mesh-Finder stage=7 mode=%s t_ms=%lld ready=%d config=%d rx=%d"
 					      " frames=%u tagged=%u gnss=%s gnss_updates=%u sats=%u"
 					      " screen=%d console_drops=%ld nodes=%u advert_drops=%ld rejected_adverts=%u"
 					      " ble=%d ble_drops=%ld command_drops=%ld controls=signal-pages menu_timeout_s=%u\n",
