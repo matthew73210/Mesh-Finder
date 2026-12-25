@@ -85,7 +85,7 @@ The built-in UC6580 uses the pinned SDK’s `gnss-nmea-generic` driver. The app 
 
 The tracker fits a local horizontal position, effective reference RSSI and a bounded path-loss exponent using GPS-tagged, request-matched direct replies from the selected repeater. It profiles the radio parameters with robust regression at each search point. The map and console consume the solution only with adequate measurement geometry and model support. [Model and limits](../docs/stage-7-localisation.md)
 
-The radio region, frequency and chip TX power are Kconfig options. Startup and `data` report the firmware version and radio profile (ADR-016). The live tracker samples live in RAM and clear on sleep or reboot. A separate 320 KiB diagnostic FCB partition persists a 1 Hz GNSS and satellite snapshot plus tracker snapshots and start, stop and reply events for readback in `data` (ADR-018).
+The radio region, frequency and chip TX power are Kconfig options. Startup and `data` report the firmware version and radio profile (ADR-016). The live tracker samples live in RAM and clear on sleep or reboot. A separate 320 KiB diagnostic FCB partition persists a 1 Hz GNSS and satellite snapshot plus tracker snapshots and start, stop and reply events for readback in `data` (ADR-018). Its first open erases stale non-FCB content from the old application area. No-Bluetooth builds keep the nRF entropy driver enabled for request tags and PSA crypto.
 
 ## Stage 8 preparation
 

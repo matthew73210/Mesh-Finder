@@ -35,9 +35,10 @@
    - [x] Show tracker ping events and collection count on screen. [Stage 7 `v0.7.1` build](../docs/stage-7-localisation.md#verification) ready for retest.
    - [x] Make Bluetooth an off-by-default build option (`CONFIG_MESH_FINDER_BLE`) with a GNSS warning in Kconfig, build log and startup. Build the `v0.7.2` no-Bluetooth GNSS test UF2 with the standard `gnss-nmea-generic` driver. [Build](../docs/stage-6.3-gnss.md#no-bluetooth-gnss-test-build-v072)
    - [x] Log GNSS, position, satellite, counter, battery and tracker data to a 320 KiB flash diagnostic ring at 1 Hz, and include it in `data`. Build the `v0.7.3` test UF2. [Persistent diagnostic log](../docs/stage-7-localisation.md#persistent-diagnostic-log)
-   - [ ] Test the `v0.7.3` no-Bluetooth build on the T096: record time to first fix, measured satellites and fix retention.
-   - [ ] Verify the `v0.7.3` diagnostic log on hardware: start tracking, send `data`, reboot, send `data` again and confirm stored `diag_*` records with `data_end status=ok`.
-   - [ ] If `v0.7.3` is still weak, build and test a screen/backlight auto-off variant (ZephCore uses 10 s) and an optional CWOUT interference diagnostic. Compare with the screen on, same boot and position. [Remaining candidates](../docs/stage-6.3-gnss.md#possible-issues-and-remedies-after-reference-review)
+   - [x] Fix the `v0.7.3` no-Bluetooth `Random error` by enabling the nRF entropy driver, and erase stale application bytes when the diagnostic partition has no FCB header. Build the Stage 7 `v0.7.4` UF2. [Stage 7T follow-up](../docs/stage-7-localisation.md#stage-7t-follow-up-capture)
+   - [ ] Test the `v0.7.4` no-Bluetooth build on the T096: discover, ping and track without `Random error`, then record time to first fix, measured satellites and fix retention.
+   - [ ] Verify the `v0.7.4` diagnostic log on hardware: confirm `diag_log init=0` on first boot, start tracking, send `data`, reboot, send `data` again and confirm stored `diag_*` records with `data_end status=ok`.
+   - [ ] If `v0.7.4` GNSS is still weak, build and test a screen/backlight auto-off variant (ZephCore uses 10 s) and an optional CWOUT interference diagnostic. Compare with the screen on, same boot and position. [Remaining candidates](../docs/stage-6.3-gnss.md#possible-issues-and-remedies-after-reference-review)
    - [ ] Recheck tracker ping cadence, on-screen ping events and estimated distance with a fresh fix and two-sided route.
    - [ ] Check whether the HDOP limit of 4 or the walked route blocked the estimate in the field log.
    - [x] Set the Stage 8 `main.c` split pathway. [Split plan](Freebuff/MAIN_SPLIT_PLAN.md)

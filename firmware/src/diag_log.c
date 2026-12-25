@@ -51,6 +51,13 @@ int diag_log_open(void)
 	if (rc == 0) {
 		log_store.f_sector_cnt = count;
 		rc = fcb_init(area, &log_store);
+		if (rc == -ENOMSG) {
+			/* The diagnostic partition was cut from the old application area. */
+			rc = flash_area_erase(log_store.fap, 0, log_store.fap->fa_size);
+			if (rc == 0) {
+				rc = fcb_init(area, &log_store);
+			}
+		}
 	}
 	if (rc == 0) {
 		rc = fcb_walk(&log_store, NULL, count_record, NULL);

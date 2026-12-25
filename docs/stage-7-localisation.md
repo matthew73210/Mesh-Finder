@@ -2,7 +2,7 @@
 
 Select a stationary repeater on Track, then open Track map. After enough usable replies, the page shows estimated horizontal distance and true bearing or a turn relative to Course Over Ground. The north-up ring puts the current T096 fix in cyan and the estimated repeater in amber. The Bluetooth or USB `data` export includes estimated latitude and longitude and the diagnostics below. The 20-second tracker uses the existing targeted ping path and the official Zephyr GNSS driver.
 
-The live tracker estimator keeps up to 24 samples in RAM. Sleep, wake or reboot clears the live set and the estimate. Firmware `0.7.3` also writes a 1 Hz diagnostic log to a separate 320 KiB flash partition. The log keeps GNSS state, position, satellites, counters, battery and tracker data. `data` exports the stored log, so diagnostic records from before a reboot remain available. [Persistent diagnostic log](#persistent-diagnostic-log)
+The live tracker estimator keeps up to 24 samples in RAM. Sleep, wake or reboot clears the live set and the estimate. Firmware `0.7.3` and later also writes a 1 Hz diagnostic log to a separate 320 KiB flash partition. The log keeps GNSS state, position, satellites, counters, battery and tracker data. `data` exports the stored log, so diagnostic records from before a reboot remain available. [Persistent diagnostic log](#persistent-diagnostic-log)
 
 The radio region preset, frequency and chip TX power are build options. Startup and `data` print `firmware version=...` and `radio profile region=... freq_hz=... bw_khz=... sf=... cr=... tx_dbm=...`. The default is EU/UK 868 MHz at 869.618 MHz with −9 dBm at the SX1262, before the FEM. This output power has not been measured. Do not change it during one tracking session; the fit estimates reference RSSI for the samples it holds. Confirm the local rule and antenna gain before raising it.
 
@@ -26,7 +26,9 @@ The fit requires at least eight independent positions with two-dimensional cover
 
 ## Persistent diagnostic log
 
-Firmware `0.7.3` writes diagnostic data to flash at up to one record per second while awake. The records use a separate 320 KiB Flash Circular Buffer partition at `0x70000–0xbffff` with checksums and oldest-sector rotation. The 64 KiB packet history at `0xc0000` is unchanged. The application partition is now `0x26000–0x6ffff` (296 KiB); settings, filesystem and UF2 regions are unchanged.
+Firmware `0.7.3` and later writes diagnostic data to flash at up to one record per second while awake. The records use a separate 320 KiB Flash Circular Buffer partition at `0x70000–0xbffff` with checksums and oldest-sector rotation. The 64 KiB packet history at `0xc0000` is unchanged. The application partition is now `0x26000–0x6ffff` (296 KiB); settings, filesystem and UF2 regions are unchanged.
+
+Firmware `0.7.4` formats this partition on its first open if FCB finds no matching magic (`-ENOMSG`). The partition was cut from the old application area, so the first `v0.7.3` boot found old firmware bytes there and refused to start the log. After a valid FCB header exists, later boots keep their records.
 
 Each periodic record contains the GNSS status and position fields, signal summary, counters, battery voltage and up to 128 satellite rows in compact form. The satellite token is `system:prn:cn0:elevation:azimuth:tracked:raw_tracked:corrected`; `cn0` is `NA` without a measured signal. While tracking, the same record also holds the fit state, sample count, replies, sent count, fit parameters and map fields.
 
@@ -35,6 +37,15 @@ A tracker event record is written at start, stop and after each matched reply. I
 A periodic record with 42 satellites is about 450 bytes. The 320 KiB partition holds about 700 periodic records, or about 12 minutes at 1 Hz, plus tracker events. The oldest records are overwritten when the log is full. At 1 Hz, each flash sector is erased about once every 12 minutes of continuous logging. This is a diagnostic ring, not an unbounded archive.
 
 The header prints `diag_log init=... records=... errors=...`. `data` includes the stored log after the packet history, and ends with `data_end status=... diag_records=... diag_expected=...`. USB export advances every 10 ms per record; Bluetooth uses 100 ms with queue room checks. New diagnostic writes pause while a `data` export is active so rotation cannot remove records during the export. A non-zero `diag_log` init or `diag_errors` value also sets `ST` on the status screen.
+
+## Stage 7T follow-up capture
+
+The field capture is from the `v0.7.3` no-Bluetooth image. It confirms two failures.
+
+- `diag_log init=-35` is `-ENOMSG` from `fcb_init()`. The new diagnostic partition held old application bytes, not FCB data. `data_end status=diag-unavailable` stopped the export from reading diagnostic records.
+- Discover, ping and tracker requests reached `sys_csrand_get()` and failed before transmit. The screen showed `Random error`. The no-Bluetooth build had no entropy driver, so its PSA CSPRNG had no entropy source.
+
+The unit still received classic signed adverts. The 128 history records are from earlier boots and include older discovery and ping replies; the newest boot in this export held signed adverts and RF-only rows. GNSS at export was `no-fix` after 173 updates, with 45 visible satellites, 45 signal rows, 6 measured signals, peak C/N0 26 dB-Hz and boot peak 42 dB-Hz. No current fix row was present.
 
 ## Verification
 
@@ -48,4 +59,6 @@ Stage 7 firmware `v0.7.0` adds the firmware version line and radio profile optio
 
 The Stage 7 `v0.7.1` image (firmware `0.7.1`) adds on-screen ping events on the Tracker and Track map screens and a `Points n/8` count while collecting. It was built with the same NCS v3.4.3 workspace. Flash use is 269,472 bytes and RAM use is 150,724 bytes. The 539,136-byte UF2 covers `0x26000–0x67cff`, below the survey history partition. SHA-256 is `1393babfbceb0d0cb8fce4a72eac5aa999b0d71834506ce9d56167e78116f26f`.
 
-The Stage 7 `v0.7.3` image (firmware `0.7.3`) adds the persistent diagnostic log and keeps Bluetooth off by default. It uses nRF Connect SDK v3.4.3 for `heltec_t096`. Flash use is 163,560 bytes and RAM use is 125,636 bytes. The 327,168-byte UF2 covers `0x26000–0x4df00`, below the diagnostic partition, and has SHA-256 `867dc83d1338e3d2136b83bd617ccd3b5384dee0e8cfda7bba238524493ebe4d`. The optional Bluetooth-on build uses 277,704 bytes of flash (91.6% of the 296 KiB application partition) and 163,844 bytes of RAM; its UF2 covers `0x26000–0x69d00`. Host checks include diagnostic record pack/unpack, CRC rejection and field round trips (41 checks pass). Flash persistence across a reboot and the new `data` export are not yet tested on hardware.
+The Stage 7 `v0.7.3` image (firmware `0.7.3`) adds the persistent diagnostic log and keeps Bluetooth off by default. It uses nRF Connect SDK v3.4.3 for `heltec_t096`. Flash use is 163,560 bytes and RAM use is 125,636 bytes. The 327,168-byte UF2 covers `0x26000–0x4df00`, below the diagnostic partition, and has SHA-256 `867dc83d1338e3d2136b83bd617ccd3b5384dee0e8cfda7bba238524493ebe4d`. The optional Bluetooth-on build uses 277,704 bytes of flash (91.6% of the 296 KiB application partition) and 163,844 bytes of RAM; its UF2 covers `0x26000–0x69d00`. The field test showed `Random error` on active requests and `diag_log init=-35`, so this image is superseded by `v0.7.4`.
+
+The Stage 7 `v0.7.4` image (firmware `0.7.4`) fixes both `v0.7.3` failures. It enables `CONFIG_ENTROPY_GENERATOR` and `CONFIG_ENTROPY_NRF5_RNG` so `sys_csrand_get()` uses the nRF hardware entropy source without Bluetooth, and it erases stale application bytes when the diagnostic partition has no FCB header. It uses nRF Connect SDK v3.4.3 for `heltec_t096`. Flash use is 171,092 bytes and RAM use is 126,596 bytes. The 342,528-byte UF2 covers `0x26000–0x4fd00`, below the diagnostic partition, has SHA-256 `b1d7f4ddf0bad098a53867581d8befe3eb4e5e2716cdf53113bb8ae86a8ef1db`, and is kept at `build/stage-7/Mesh-Finder-T096-zephyr-stage7-v0.7.4.uf2`. The optional Bluetooth-on build uses 277,768 bytes of flash (91.6% of the 296 KiB application partition) and 163,844 bytes of RAM; its UF2 covers `0x26000–0x69e00`. Both builds link `random_entropy_device.c` with `CONFIG_HARDWARE_DEVICE_CS_GENERATOR=y`; the 41 host checks pass. Hardware verification is pending.
