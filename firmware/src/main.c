@@ -657,6 +657,11 @@ static void print_radio_profile(struct console_outputs outputs)
 static void print_firmware_version(struct console_outputs outputs)
 {
 	output_printf(outputs, "firmware version=%s stage=7\n", CONFIG_MESH_FINDER_FW_VERSION);
+#if defined(CONFIG_BT)
+	output_line(outputs, "warning Bluetooth is enabled; Bluetooth may affect GNSS acquisition on the T096\n");
+#else
+	output_line(outputs, "BLE console disabled; GNSS test build\n");
+#endif
 }
 
 static bool course_available(const struct survey_fix *fix)

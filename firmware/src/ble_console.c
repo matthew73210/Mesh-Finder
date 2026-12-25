@@ -1,12 +1,15 @@
 #include "ble_console.h"
 
 #include <errno.h>
+#include <zephyr/kernel.h>
+
+#if defined(CONFIG_BT)
+
 #include <string.h>
 
 #include <bluetooth/services/nus.h>
 #include <zephyr/bluetooth/bluetooth.h>
 #include <zephyr/bluetooth/conn.h>
-#include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
 
 struct console_line {
@@ -381,3 +384,64 @@ bool ble_console_read_command(struct console_command *command)
 {
 	return k_msgq_get(&ble_commands, command, K_NO_WAIT) == 0;
 }
+
+#else /* !CONFIG_BT */
+
+int ble_console_init(void)
+{
+	return -ENOTSUP;
+}
+
+uint32_t ble_console_session(void)
+{
+	return 0;
+}
+
+int ble_console_passkey(void)
+{
+	return -1;
+}
+
+void ble_console_wait_for_pairing_change(void)
+{
+	k_sleep(K_MSEC(100));
+}
+
+void ble_console_print_pairing_events(void)
+{
+}
+
+void ble_console_write(uint32_t session, const char *line)
+{
+	ARG_UNUSED(session);
+	ARG_UNUSED(line);
+}
+
+bool ble_console_has_room(unsigned int lines)
+{
+	ARG_UNUSED(lines);
+	return true;
+}
+
+bool ble_console_idle(void)
+{
+	return true;
+}
+
+long ble_console_drops(void)
+{
+	return 0;
+}
+
+long ble_console_command_drops(void)
+{
+	return 0;
+}
+
+bool ble_console_read_command(struct console_command *command)
+{
+	ARG_UNUSED(command);
+	return false;
+}
+
+#endif /* CONFIG_BT */

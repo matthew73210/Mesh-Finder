@@ -33,6 +33,8 @@
    - [x] Clean Stage 6.3 logs; print tracker samples oldest first; show storage errors on screen.
    - [x] Note tracker RAM retention, radio profile fields and route guidance in the Stage 7 documents.
    - [x] Show tracker ping events and collection count on screen. [Stage 7 `v0.7.1` build](../docs/stage-7-localisation.md#verification) ready for retest.
+   - [x] Make Bluetooth an off-by-default build option (`CONFIG_MESH_FINDER_BLE`) with a GNSS warning in Kconfig, build log and startup. Build the `v0.7.2` no-Bluetooth GNSS test UF2 with the standard `gnss-nmea-generic` driver. [Build](../docs/stage-6.3-gnss.md#no-bluetooth-gnss-test-build-v072)
+   - [ ] Test the `v0.7.2` no-Bluetooth build on the T096: record time to first fix, measured satellites and fix retention.
    - [ ] Recheck tracker ping cadence, on-screen ping events and estimated distance with a fresh fix and two-sided route.
    - [ ] Check whether the HDOP limit of 4 or the walked route blocked the estimate in the field log.
    - [x] Set the Stage 8 `main.c` split pathway. [Split plan](Freebuff/MAIN_SPLIT_PLAN.md)
@@ -80,7 +82,7 @@ Stage 4T reported continuous GNSS updates, zero satellites, and no fix after 10 
 - [x] Observe native acquisition and correct course while moving. Operator reported a fix in about 45 seconds.
 - [ ] Read the enabled constellation and frequency mask and capture any ephemeris diagnostics.
 - [ ] Obtain paired raw NMEA runs and isolate power-up timing or RF variables.
-- [ ] Compare GNSS performance on the same hardware with BLE enabled and disabled.
+- [ ] Compare GNSS performance on the same hardware with BLE enabled and disabled. The `v0.7.2` build has Bluetooth off; enable it with `CONFIG_MESH_FINDER_BLE=y` for the paired comparison.
 - [ ] Investigate potential RF interference, power supply noise, and firmware resource conflicts.
 
 ## Field follow-ups carried forward

@@ -1,7 +1,55 @@
 mainmenu "Mesh-Finder"
 
+menuconfig MESH_FINDER_BLE
+	bool "Bluetooth LE console (WARNING: may affect GNSS)"
+	default n
+	select BT
+	select BT_PERIPHERAL
+	select BT_SMP
+	select BT_NUS
+	select BT_NUS_AUTHEN
+	help
+	  WARNING: Bluetooth is suspected to affect GNSS acquisition on the
+	  Heltec T096. Leave this option off for GNSS field tests. USB serial
+	  still provides the console, history export and commands.
+
+if MESH_FINDER_BLE
+
+config BT_DEVICE_NAME
+	default "Mesh-Finder T096"
+
+config BT_MAX_CONN
+	default 1
+
+config BT_BONDABLE
+	default n
+
+config BT_SMP_ENFORCE_MITM
+	default y
+
+config BT_L2CAP_TX_MTU
+	default 247
+
+config BT_BUF_ACL_RX_SIZE
+	default 251
+
+config BT_BUF_ACL_TX_SIZE
+	default 251
+
+config BT_CTLR_DATA_LENGTH_MAX
+	default 251
+
+config PSA_WANT_ALG_HMAC
+	default y
+
+config PSA_WANT_KEY_TYPE_HMAC
+	default y
+
+endif
+
 config MESH_FINDER_PAIRING_DEBUG
 	bool "USB Bluetooth pairing diagnostics"
+	depends on MESH_FINDER_BLE
 	depends on BT_SMP
 	select BT_SMP_APP_PAIRING_ACCEPT
 	help
@@ -14,7 +62,7 @@ config MESH_FINDER_MENU_TIMEOUT_S
 
 config MESH_FINDER_FW_VERSION
 	string "Firmware version string"
-	default "0.7.1"
+	default "0.7.2"
 	help
 	  Version reported in the data export.
 

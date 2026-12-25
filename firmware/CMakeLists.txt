@@ -4,6 +4,10 @@ list(APPEND BOARD_ROOT ${CMAKE_CURRENT_SOURCE_DIR})
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(mesh_finder)
 
+if(CONFIG_BT)
+  message(WARNING "Bluetooth LE console is enabled. Bluetooth is suspected to affect GNSS acquisition on the Heltec T096. Use only for diagnostic builds.")
+endif()
+
 target_sources(app PRIVATE src/main.c src/survey.c src/field_display.c src/ble_console.c
   src/active.c src/board_power.c src/command.c src/history.c src/satellites.c src/tracker_position.c)
 

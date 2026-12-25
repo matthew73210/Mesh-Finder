@@ -12,6 +12,8 @@ Mesh-Finder's Zephyr/NCS firmware builds a drag-and-drop UF2 for the Heltec T096
 
 Use the pinned NCS workspace to reproduce the standalone UF2. [Stage 6 build record](docs/stage-6-history.md#build-and-verification)
 
+Bluetooth is off by default because it is suspected to affect GNSS acquisition on the T096. The no-Bluetooth `v0.7.2` test UF2 is at [build/gnss-no-ble/Mesh-Finder-T096-zephyr-v0.7.2-gnss-no-ble.uf2](build/gnss-no-ble/Mesh-Finder-T096-zephyr-v0.7.2-gnss-no-ble.uf2). To make a diagnostic build with Bluetooth, set `CONFIG_MESH_FINDER_BLE=y` in the build configuration; the build log and startup will show the GNSS warning. [No-Bluetooth build record](docs/stage-6.3-gnss.md#no-bluetooth-gnss-test-build-v072)
+
 ## Attribution and licence
 
 Mesh-Finder builds on the work of the MeshCore project. Stage 0 took its MIT licence verbatim from MeshCore's `main` branch at commit `0ec908371c9e3e6c9244edff323990cfcf794a88`, including the copyright notice for Scott Powell / rippleradios.com. [MeshCore upstream](https://github.com/meshcore-dev/MeshCore)
