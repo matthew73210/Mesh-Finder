@@ -1,7 +1,7 @@
 # Issue tracker
 
 Source: [general review](Freebuff/REVIEW.md).
-Rule: this page tracks only issues found in the Stage 7 review.
+Rule: this page tracks only issues found in the Stage 7 review and field test.
 Project state, decisions, build records and tests are kept in the main `agent/` documents.
 
 | ID | Status | Finding | Action taken |
@@ -18,5 +18,10 @@ Project state, decisions, build records and tests are kept in the main `agent/` 
 | FB7-10 | Done | Tracker samples sit in RAM only. | Noted in the field log template and localisation document. |
 | FB7-11 | Open | Solver limits found in host tests: ring routes give an inverted solution; a target near a walked-area corner can get a wrong `solved` fit. | Route guidance added. Solver review tracked in `TODO.md`. |
 | FB7-12 | Done | Host-test route shape. | Tests use a rectangle route and pass. |
+| FB7-13 | Open | Tracker pings were not shown on the Tracker or Track map screen. | Recent ping events now show on both screens. Build `v0.7.1` needs field check. |
+| FB7-14 | Open (field check) | Field report: tracker ping interval seen as 60 s. | Code uses 20 s and the field log shows 20 s gaps. Screen now shows ping events and countdown. Check on hardware. |
+| FB7-15 | Open | Field report: estimated distance did not show. | Field log had no tracker export; many tagged replies had HDOP above 4 and the tracked route had poor geometry. Collect at least 8 accepted points on a two-sided route. |
+| FB7-16 | Open | Field report: COG missing on screen and fix lost after about 300 s. | Stage 7 did not change GNSS or COG code. The log shows listed satellites with no measured C/N0. Sustained fix retention remains open. |
+| FB7-17 | Open | HDOP limit of 4 drops many field replies. | Checked against field log: 3 of 8 tagged pings on boot 83 exceeded HDOP 4. Solver also reported poor geometry for that route. |
 
 Firmware version output (`firmware version=0.7.0`) and the radio profile lines are recorded in [DECISIONS.md](DECISIONS.md#adr-016), [PROJECT_STATE.md](PROJECT_STATE.md), and the Stage 7 verification section in [stage-7-localisation.md](../docs/stage-7-localisation.md).

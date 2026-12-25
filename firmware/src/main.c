@@ -1590,12 +1590,15 @@ static void field_header(const char *title, const char *detail)
 static int show_tracker(int radio_result)
 {
 	char key[2 * MESHCORE_KEY_BYTES + 1], target[20], progress[24], signal[21];
-	const int64_t remaining = next_tracker_ping() - k_uptime_get();
+	const int64_t now = k_uptime_get();
+	const int64_t remaining = next_tracker_ping() - now;
 
 	bin2hex(tracker.key, sizeof(tracker.key), key, sizeof(key));
 	snprintk(target, sizeof(target), "%.11s %.6s", tracker.name[0] ? tracker.name : "Repeater", key);
 	if (radio_result != 0) {
 		snprintk(progress, sizeof(progress), "Radio unavailable");
+	} else if (now < ui.feedback_until_ms) {
+		snprintk(progress, sizeof(progress), "%s", ui.feedback);
 	} else if (exchange.tracked) {
 		snprintk(progress, sizeof(progress), "Waiting for reply");
 	} else if (remaining > 0) {
@@ -1624,6 +1627,8 @@ static int show_track_map(const struct survey_fix *fix, const char *gnss)
 	const struct track_navigation nav = tracker_navigation(fix, fresh);
 	enum { CENTRE_X = 135, CENTRE_Y = 40, MAP_RADIUS = 19 };
 	char range[16], turn[16], course[16];
+	char footer[20] = "Tap next / Hold off";
+	const int64_t now = k_uptime_get();
 
 	field_header("Track map", "");
 	field_text(83, 2, "N UP", FIELD_MUTED, true);
@@ -1689,7 +1694,15 @@ static int show_track_map(const struct survey_fix *fix, const char *gnss)
 			}
 		}
 		snprintk(range, sizeof(range), "%s", message);
-		snprintk(turn, sizeof(turn), "Points %u", tracker.position.count);
+		if (tracker.position.status == TRACK_COLLECTING) {
+			snprintk(turn, sizeof(turn), "Points %u/%u", tracker.position.count,
+				 TRACK_MIN_SAMPLES);
+		} else {
+			snprintk(turn, sizeof(turn), "Points %u", tracker.position.count);
+		}
+	}
+	if (now < ui.feedback_until_ms) {
+		snprintk(footer, sizeof(footer), "%s", ui.feedback);
 	}
 	if (fresh && course_available(fix)) {
 		const unsigned int degrees = ((fix->bearing_mdeg + 500U) / 1000U) % 360U;
@@ -1706,7 +1719,7 @@ static int show_track_map(const struct survey_fix *fix, const char *gnss)
 	field_text(5, 18, range, nav.available ? FIELD_AMBER : FIELD_MUTED, true);
 	field_text(5, 33, turn, FIELD_TEXT, true);
 	field_text(5, 48, course, FIELD_ACCENT, true);
-	draw_hold_footer("Tap next / Hold off", "Release to stop");
+	draw_hold_footer(footer, "Release to stop");
 	return field_present(screen);
 }
 

@@ -23,6 +23,10 @@ The fit requires at least eight independent positions with two-dimensional cover
 
 Sanitized host checks recovered two noise-free synthetic targets within 0.7 m using different unknown effective power and propagation exponents. A 21-sample route with up to 2 dB of regular perturbation and a 19 dB outlier recovered the synthetic target within 2.2 m. These errors apply to the generated model. The checks also covered straight and distant paths, high noise, GPS quality gating, duplicate positions, sample rollover, longitude wrapping, bearing and COG, and suppressing guidance inside the spread or after expiry. Physical accuracy remains open.
 
+The Tracker and Track map screens show recent ping events and the collected sample count. While collecting, Track map shows `Points n/8`.
+
 The T096 image built with nRF Connect SDK v3.4.3. Flash use was 268,944 bytes and RAM use was 150,724 bytes. The 538,112-byte UF2 matches the application HEX at `0x26000–0x67aff`, below the survey history partition. SHA-256 is `915940b9e7760cfdd3e63d3b91c1e6c7ddb9fe67d38b31ca44fec656b37c3959`.
 
 Stage 7 firmware `v0.7.0` adds the firmware version line and radio profile options. It was built with the same NCS v3.4.3 workspace. Flash use is 269,344 bytes and RAM use is 150,724 bytes. The 539,136-byte UF2 covers `0x26000–0x67cff`, below the survey history partition. SHA-256 is `cc6d957b70e03e38f16cf99823450d86d7733a9cc7cc35039e91ff7cd5e43e1a`.
+
+The Stage 7 `v0.7.1` image (firmware `0.7.1`) adds on-screen ping events on the Tracker and Track map screens and a `Points n/8` count while collecting. It was built with the same NCS v3.4.3 workspace. Flash use is 269,472 bytes and RAM use is 150,724 bytes. The 539,136-byte UF2 covers `0x26000–0x67cff`, below the survey history partition. SHA-256 is `1393babfbceb0d0cb8fce4a72eac5aa999b0d71834506ce9d56167e78116f26f`. It is not yet hardware tested.

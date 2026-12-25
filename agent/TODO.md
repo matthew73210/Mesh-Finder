@@ -32,6 +32,9 @@
    - [x] Add host checks for the tracker model and survey fix age. Run with `tests/host/run.sh`.
    - [x] Clean Stage 6.3 logs; print tracker samples oldest first; show storage errors on screen.
    - [x] Note tracker RAM retention, radio profile fields and route guidance in the Stage 7 documents.
+   - [x] Show tracker ping events and collection count on screen. [Stage 7 `v0.7.1` build](../docs/stage-7-localisation.md#verification) ready for retest.
+   - [ ] Recheck tracker ping cadence, on-screen ping events and estimated distance with a fresh fix and two-sided route.
+   - [ ] Check whether the HDOP limit of 4 or the walked route blocked the estimate in the field log.
    - [x] Set the Stage 8 `main.c` split pathway. [Split plan](Freebuff/MAIN_SPLIT_PLAN.md)
    - [ ] Review the fit search and acceptance limits. Host tests showed a wrong `solved` result near a walked-area corner and a second exact solution for points on one circle.
    - [ ] Measure the TX output at the default −9 dBm chip setting, or record it as unverified in the Stage 7T log.
