@@ -57,4 +57,7 @@ Rule: this list tracks only issues found in the review. It does not close Stage 
 
 - Actual TX output on the test unit.
 - The local regulator for the operator's field site.
-- Firmware build after these edits (no NCS workspace found in this environment).
+
+### Build
+
+Built with the codex pipeline in `/private/tmp/mesh-finder-ncs-stage2`: sources staged to `firmware-stage7`, then `.venv315/bin/west build --no-sysbuild -b heltec_t096 -d build-stage7 firmware-stage7`. Flash 269,344 bytes, RAM 150,724 bytes. UF2 539,136 bytes at `0x26000–0x67cff`. Output: `build/stage-7/Mesh-Finder-T096-zephyr-stage7-freebuff.uf2`, SHA-256 `cc6d957b70e03e38f16cf99823450d86d7733a9cc7cc35039e91ff7cd5e43e1a`.
