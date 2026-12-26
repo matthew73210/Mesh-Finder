@@ -34,4 +34,4 @@ The GNSS run reported continuous updates, zero satellites, and no fix after 10 m
 1. Use the Stage 4 firmware and record the UF2 filename in the capture. Use the iPhone Bluetooth console or USB serial at **115200 baud**. [iPhone connection instructions](stage-4-bluetooth.md)
 2. On the Nodes page, note the initial count. Transmit an advert from a known MeshCore node on **869.618 MHz, 62.5 kHz bandwidth, SF8, CR 4/5, private sync word**. Verify that the name appears and the console shows a corresponding `advert packet=` line. Send another advert from the same key and check that the node count stays the same.
 3. Press USER to switch to the RF/GNSS page and back. If a relay is available, capture a forwarded advert and check for the `R` marker and `path=flood-relay`.
-4. Paste the relevant console lines and screen observations into the local field log. Note the sender and when you sent each advert.
+4. Paste the relevant console lines and screen observations into [local results.md](../results.md). Note the sender and when you sent each advert.

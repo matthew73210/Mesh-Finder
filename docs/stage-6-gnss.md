@@ -48,7 +48,7 @@ The build follows the pinned MeshCore T096's passive NMEA approach. The ZephCore
 
 The application built against nRF Connect SDK v3.4.3 for `heltec_t096` with 253,536 bytes of flash and 119,876 bytes of RAM. Standalone host checks exercised the rail and reset readiness gates, delay-before-release ordering and GPIO error propagation. The Stage 6 tracker and simulated NOR history checks also passed. The 507,392-byte UF2 matches the application HEX and writes `0x26000–0x63eff`, below the survey history partition. SHA-256 is `5ab3788f03f52532949e2bb976bfc0e603d10ce1e99b87101ecbfee1905e8f23`.
 
-Flash `build/stage-6.2/Mesh-Finder-T096-zephyr-stage6.2.uf2` and record results in the local field log. Compare against the previous Mesh-Finder build or a working reference. Physical acquisition and System OFF wake remain open.
+Flash `build/stage-6.2/Mesh-Finder-T096-zephyr-stage6.2.uf2` and record results in [local results.md](../results.md). Compare against the previous Mesh-Finder build or a working reference. Physical acquisition and System OFF wake remain open.
 
 ## Reference startup hardware result
 
@@ -74,7 +74,7 @@ The previous full Mesh-Finder capture verified the GNSS fixed rail, reset releas
 
 Source revisions: [ZephCore T096 board, e6da09fa…](https://github.com/liquidraver/ZephCore/blob/e6da09fa619fb4dcc12b84a7ca6d89b840e9c42d/zephcore/boards/nrf52840/heltec_t096/heltec_t096_nrf52840.dts) · [ZephCore GNSS driver patch](https://github.com/liquidraver/ZephCore/blob/e6da09fa619fb4dcc12b84a7ca6d89b840e9c42d/zephcore/patches/zephyr/0005-gnss-config-and-version-query.patch) · [MeshCore T096, 0ec90837…](https://github.com/meshcore-dev/MeshCore/tree/0ec908371c9e3e6c9244edff323990cfcf794a88/variants/heltec_t096) · [NCS nRF52 startup, d3802faa…](https://github.com/nrfconnect/sdk-zephyr/blob/d3802faa1ae4b60a4434cd87329bd100164d8a91/soc/nordic/nrf52/soc.c)
 
-Flash `build/stage-6.2/Mesh-Finder-T096-zephyr-stage6.2.uf2` and look for `gnss_start profile=zephcore-fixed-rail-dcdc rc=0 uart_ready=1`. Record `gps` and `satellites` at startup and at first fix, or after the same time and under the same conditions as the earlier run. In a separate tracker check, expect `tracker_start … interval_ms=20000` and about 20 seconds between pings on a quiet channel. Append both results to the local field log.
+Flash `build/stage-6.2/Mesh-Finder-T096-zephyr-stage6.2.uf2` and look for `gnss_start profile=zephcore-fixed-rail-dcdc rc=0 uart_ready=1`. Record `gps` and `satellites` at startup and at first fix, or after the same time and under the same conditions as the earlier run. In a separate tracker check, expect `tracker_start … interval_ms=20000` and about 20 seconds between pings on a quiet channel. Append both results to [local results.md](../results.md).
 
 The field image built with 253,620 bytes of flash and 119,876 bytes of RAM. The 507,392-byte UF2 matches the application HEX and writes `0x26000–0x63eff`, outside the survey partition. SHA-256 is `8ed4cdc3cbedd48114e56308233e67361dece8673ba4ee671816f2804ffa298b`. The 20-second scheduler and storage regression passed host checks. Physical GNSS acquisition remains open.
 

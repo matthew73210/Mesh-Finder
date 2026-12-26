@@ -16,7 +16,7 @@ Stage 6 is closed on that field result. Repeatable fix retention, a controlled c
 
 ## Stage 7T GNSS follow-up
 
-the local field log repeats the weak-signal pattern. At export the receiver reported GGA fix quality 0, RMC status V, HDOP 99.99, 42 listed GSV entries with blank C/N0 (`cn0_db_hz=NA`, `tracked=0`), and `gnss_signal measured=0`. The screen "in view" count is the GSV list. It does not mean tracked satellites. Across the retained fix rows, solutions used 6–14 satellites with HDOP 1.22–14.46; 13 of 28 rows had HDOP above 4. The standard capture measured a peak C/N0 of 19 dB-Hz. Usable outdoor signals are usually about 35–45 dB-Hz.
+The Stage 7T capture repeats the weak-signal pattern. At export the receiver reported GGA fix quality 0, RMC status V, HDOP 99.99, 42 listed GSV entries with blank C/N0 (`cn0_db_hz=NA`, `tracked=0`), and `gnss_signal measured=0`. The screen "in view" count is the GSV list. It does not mean tracked satellites. Across the retained fix rows, solutions used 6–14 satellites with HDOP 1.22–14.46; 13 of 28 rows had HDOP above 4. The standard capture measured a peak C/N0 of 19 dB-Hz. Usable outdoor signals are usually about 35–45 dB-Hz.
 
 The current firmware path matches the pinned references: UART0 at 115200 baud on P0.23/P0.25, active-low enable on P0.06, active-low reset on P1.14 with a 10 ms delay, Vext on P0.26 high, nRF52 DC/DC `reg0` and `reg1` enabled, and the SDK `gnss-nmea-generic` driver. It does not write the receiver mask or rate. The earlier custom driver was removed in ADR-014. The receiver itself reports the no-fix quality and blank C/N0. The logs show no application-side rejection of a live fix.
 
@@ -90,7 +90,7 @@ The retest export was taken at about 43 seconds. It returned all 108 stored reco
 
 **Screen changes.** The main rotation is Nodes, Status, GPS, Sat signals, Discover, Ping, Track, and Sleep, with the Tracker and Track map inserted while active. Hold Status for packet details. Hold GPS for coordinates and hold again for motion. Tapping from a detail page continues the main rotation. Sat signals lists the strongest measured band per satellite and its C/N₀. If nothing is measured it shows the separate GSV in-view count. Hold to see more entries when the list spans multiple pages. The backlight stays at full brightness, and the TFT sends only changed rows. That reduces SPI traffic without changing the user’s brightness or radio settings.
 
-the local field log uses the same standard UF2. For a meaningful ZephCore comparison, use the same T096, position, orientation and battery power. If the same unit repeatedly acquires with ZephCore while Mesh-Finder shows weak C/N₀, a matched run supports investigating board-generated RF noise or the rail under load. A schematic shows what to measure, not the current unit’s rail quality.
+The field capture uses the same standard UF2. For a meaningful ZephCore comparison, use the same T096, position, orientation and battery power. If the same unit repeatedly acquires with ZephCore while Mesh-Finder shows weak C/N₀, a matched run supports investigating board-generated RF noise or the rail under load. A schematic shows what to measure, not the current unit’s rail quality.
 
 ## What differs from working MeshCore and ZephCore
 
@@ -131,7 +131,7 @@ The readback confirms settings accepted by the unit. It takes actual reception t
 ## What to collect on the T096
 
 1. Flash [the standard T096 UF2](../build/stage-6.3/Mesh-Finder-T096-zephyr-stage6.3.uf2). Set the T096 screen-up outdoors with clear sky. Leave the tracker stopped during this measurement.
-2. Connect Bluetooth UART or USB serial at 115200 baud. At first fix, or after ten minutes if it still shows no fix, send `data` once. Wait for `data_end`, then paste the full output into the local field log. This includes receiver identity and mask readback, wire counters, raw receiver sentences, fix and signal reports, satellite observations, and stored packets. Coordinates may be redacted. Keep the record IDs and diagnostic fields.
+2. Connect Bluetooth UART or USB serial at 115200 baud. At first fix, or after ten minutes if it still shows no fix, send `data` once. Wait for `data_end`, then paste the full output into [local results.md](../results.md). This includes receiver identity and mask readback, wire counters, raw receiver sentences, fix and signal reports, satellite observations, and stored packets. Coordinates may be redacted. Keep the record IDs and diagnostic fields.
 
 Use the capture to check GGA fix quality against the app's reported fix and GSV signal strengths. A raw valid fix missing from app status points to decoding or validation. A raw no-fix result with missing or weak C/N₀ points to receiver acquisition. Any later ZephCore comparison can use the same T096, position, power source and restart conditions. A live ZephCore first-fix time or `gps diag` capture can be added if available.
 
@@ -143,7 +143,7 @@ Use the capture to check GGA fix quality against the app's reported fix and GSV 
 - Start tracking a repeater, then tap from Tracker to Track map. The north-up ring puts your current fix in cyan at the centre, your course as a cyan line, and the estimated repeater in amber. The screen displays estimated horizontal distance and the turn from your COG when available. It displays the true bearing when a fresh position and estimate are available but the COG is missing.
 - The estimator uses only matched direct replies from the current target and tracking session, each with a fresh GPS tag and HDOP of at most 4. It keeps up to 24 samples, including replies close to earlier points. It fits horizontal position, an unknown power offset and a path-loss exponent. At least eight samples and a two-dimensional route are required; two replies cannot solve four unknowns. Ambiguous or weak fits report no estimate. The spread in `track_map` is a model diagnostic measured in metres, with no calibrated confidence level. Terrain, antenna orientation and reflections can shift the result. Tracker ping cadence remains 20 seconds. [Current tracker model](stage-7-localisation.md#measurement-and-model)
 
-the local field log uses one `data` capture with tracking active. Field verification of the update rate, COG and estimated position is pending.
+The field capture uses one `data` capture with tracking active. Field verification of the update rate, COG and estimated position is pending.
 
 ## Previous build and verification
 

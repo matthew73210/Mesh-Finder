@@ -49,3 +49,7 @@ credentials.json
 
 # Local field measurements. Keep synthetic fixtures under tests/fixtures/.
 /data/local-surveys/
+
+# Local test requests and raw captures
+/results.md
+/docs/stage-*-console.txt

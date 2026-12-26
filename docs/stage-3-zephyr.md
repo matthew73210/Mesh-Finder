@@ -18,14 +18,14 @@ The firmware compiled with 84,360 bytes of flash and 26,364 bytes of static RAM.
 ## Hardware test
 
 1. Double-tap reset, copy the Stage 3 UF2 to the T096 bootloader drive, and wait for the device to restart.
-2. Open the serial port at 115200 baud and note what the panel displays. Record any blank screen or error in the local field log.
+2. Open the serial port at 115200 baud and note what the panel displays. Record any blank screen or error in [local results.md](../results.md).
 3. Let the T096 acquire a GNSS fix under open sky. Capture a few status lines before and after the first fix. Look for `gnss=fix` in the console and a satellite count on the screen. If a fix never appears, record your sky conditions and how long you waited.
 4. Trigger a known sender during capture if available. Use the same profile as Stage 2T (869.618 MHz, 62.5 kHz bandwidth, SF8, CR 4/5, private sync word). If possible, receive a frame before the fix and another after it. Look for a rising RX count, RSSI/SNR on screen, and a `packet=` line with `tagged=1` after the fix.
-5. Paste the output and screen observations into the local field log and tell me when the file is ready. Keep the fix age and quality fields if you redact coordinates.
+5. Paste the output and screen observations into [local results.md](../results.md) and tell me when the file is ready. Keep the fix age and quality fields if you redact coordinates.
 
 ## Stage 3T result
 
-**Stage 3T passed for GNSS, RF, and basic display operation.** the local field log contains 40 status lines over 197.255 seconds. All report `ready=1 config=0 rx=0 screen=0 console_drops=0`, and uptime increases throughout the capture.
+**Stage 3T passed for GNSS, RF, and basic display operation.** The captured output contains 40 status lines over 197.255 seconds. All report `ready=1 config=0 rx=0 screen=0 console_drops=0`, and uptime increases throughout the capture.
 
 - Frame counters rose from 2 to 12 and tagged counters from 2 to 10. The ten packet lines report RSSI from −62 to −19 dBm and SNR from −2 to +14 dB.
 - All eight newly tagged packets have fix ages of 158–960 ms, within the 2,500 ms limit. The capture shows fix acquisition, loss, and recovery. Packets 11 and 12 arrived during a no-fix interval and retained their RF metrics without coordinates.

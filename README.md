@@ -23,3 +23,7 @@ Bluetooth is off by default because it is suspected to affect GNSS acquisition o
 Mesh-Finder builds on the work of the MeshCore project. Stage 0 took its MIT licence verbatim from MeshCore's `main` branch at commit `0ec908371c9e3e6c9244edff323990cfcf794a88`, including the copyright notice for Scott Powell / rippleradios.com. [MeshCore upstream](https://github.com/meshcore-dev/MeshCore)
 
 See [LICENSE](LICENSE) for the MIT terms and [REFERENCES.md](agent/REFERENCES.md) for the upstream snapshot and third-party licence considerations.
+
+## Field testing
+
+Append each test request, firmware version, observations and console output to `results.md` at the repository root. Create it if needed. Git ignores this file. Stage documents contain redacted findings.

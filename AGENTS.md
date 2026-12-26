@@ -17,3 +17,5 @@ Consult the pinned [ZephCore reference](agent/REFERENCES.md#zephcore-snapshot) a
 Work on one approved stage at a time. Validate changes, update the project state and checklist, and make a descriptive commit before closing a stage. Await user approval before starting the next stage.
 
 On your first task in this repository, create an [agent profile](agent/profiles/README.md) if one does not already exist for your agent. A short README linking to the shared instructions is enough. Keep decisions, test results, open issues and the next action in the shared records so the next agent can work from the checkout.
+
+Append each hardware test request to the repository-root `results.md` before handing it to the operator. Record the firmware version, requested checks and expected observations. The operator can append observations and raw console output to the same entry. Keep identifying details and raw captures in ignored local files. Record only redacted findings in tracked project documents.

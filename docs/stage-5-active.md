@@ -8,7 +8,7 @@
 4. Send `nodes` from Bluefruit. Insert a newline with **Return** in the text field before tapping **Send**. Once at least 60 seconds have elapsed after discover transmitted, test the full 64-character key by sending `ping <key>` with a line ending. You can also use a unique eight-character key prefix or the exact advertised name. A successful selection logs `ping_target` with the full resolved key. A transmitted request logs `ping_tx`, and a matched response logs `ping_reply`. Capture a timeout or validation error if either occurs.
 5. After the cooldown, tap through to the **Ping repeater** page that shows your target. Hold and release to ping the displayed repeater and return to **RF/GNSS**. Check for `ping_target ... via=button`, `ping_tx`, and the matching `ping_reply`. If you send a second request within 60 seconds, expect `request blocked=cooldown` over UART and **TX blocked** with a **TX in … s** countdown on the display. The countdown disappears when the cooldown expires.
 6. Tap through to **Sleep**, then hold and release. The display should go dark and BLE should disconnect. Tap **USER** to wake the T096, reconnect in Bluefruit, and check the Stage 5 status line. Wake starts a fresh boot with an empty in-memory node list. The Bluetooth `sleep` command remains available.
-7. Copy the UART log before sleeping and again after reconnecting. Paste the output and screen observations into the local field log.
+7. Copy the UART log before sleeping and again after reconnecting. Paste the output and screen observations into [local results.md](../results.md).
 
 ## Protocol and radio behavior
 

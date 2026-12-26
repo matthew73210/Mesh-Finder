@@ -26,4 +26,4 @@ The build used 56,888 bytes of the 680 KiB application flash region and 15,928 b
 
 The delivered file is `build/stage-2/Mesh-Finder-T096-zephyr-stage2.uf2` in the Mesh-Finder workspace. Its SHA-256 digest is `ddd86676590f1817f0e6fe002b298554226a3b03e25251a9937428be0b2174de`.
 
-The [Stage 2T hardware checkpoint](stage-2-testing.md) collects boot and reception output from the physical T096. Use the local field log to provide the log for review.
+The [Stage 2T hardware checkpoint](stage-2-testing.md) collects boot and reception output from the physical T096. Append console output to [local results.md](../results.md) for review.

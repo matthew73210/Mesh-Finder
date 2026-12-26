@@ -60,7 +60,7 @@ The 64 KiB survey partition spans `0xc0000–0xcffff`. It sits outside the linke
 4. Connect USB serial and run `history` there. Check the same record IDs and metrics. Sleep and wake or reboot the T096, then run `history` again. Check that new records continue from the earlier IDs.
 5. Hold USER from Nodes and open the repeater list. With multiple repeaters, check the selection highlight, key prefixes, and wraparound. Open a confirmation page and tap to cancel. Confirm a known target and compare its displayed key with the Bluetooth `ping_target` entry.
 6. Choose **Track repeater** and confirm a known target. Capture two `ping_target ... via=tracker t_ms=...` lines with the same key and about 20 seconds between transmissions on a quiet channel. Check the countdown, matched reply metrics, and history. Stop during the next countdown and verify that no further tracker pings are sent. Check that sleep and wake end the session.
-7. Add the results to the local field log.
+7. Add the results to [local results.md](../results.md).
 
 ## Stage 6T results
 

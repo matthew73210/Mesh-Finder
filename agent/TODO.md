@@ -50,7 +50,7 @@
 8. [ ] On-device user interface, including packet detail and satellite information screens.
 9. [ ] Hardware validation and field testing.
 
-Stage 6 is closed with the field follow-ups below. Stage 7T awaits hardware results. [Issue tracker](ISSUE_TRACKER.md) records the Stage 7 review items.
+Stage 6 is closed with the field follow-ups below. Stage 7T awaits hardware results in the local `results.md`. [Issue tracker](ISSUE_TRACKER.md) records the Stage 7 review items.
 
 <a id="deferred-gnss-regression"></a>
 

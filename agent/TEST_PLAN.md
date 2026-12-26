@@ -1,14 +1,16 @@
 # Test plan
 
+Append each requested hardware check and its result to the repository-root `results.md`. Include the firmware version and expected observations. Keep raw exports there and record redacted findings in the stage documents.
+
 ## Stage 2T · T096 hardware test and console analysis
 
-Flash the Zephyr/NCS UF2, capture the bootloader observations and serial-console lines in the local field log, and review readiness, radio configuration, receive startup, and frame evidence before closing Stage 2T. See the [hardware checkpoint](../docs/stage-2-testing.md).
+Flash the Zephyr/NCS UF2, capture the bootloader observations and serial-console lines in [local results.md](../results.md), and review readiness, radio configuration, receive startup, and frame evidence before closing Stage 2T. See the [hardware checkpoint](../docs/stage-2-testing.md).
 
 **Result:** Passed. The physical unit booted the UF2 and reported three received LoRa frames over the console capture. [Stage 2T results](../docs/stage-2-testing.md#result--pass)
 
 ## Stage 3T · GNSS, RF and screen hardware test
 
-Flash the Stage 3 UF2 and record startup, screen output, GNSS acquisition, and reception before and after a fix. Paste the result in the local field log. Validate the status screen and verify that each tagged packet has a fresh fix and its own metrics. [Test instructions](../docs/stage-3-zephyr.md#hardware-test)
+Flash the Stage 3 UF2 and record startup, screen output, GNSS acquisition, and reception before and after a fix. Paste the result in [local results.md](../results.md). Validate the status screen and verify that each tagged packet has a fresh fix and its own metrics. [Test instructions](../docs/stage-3-zephyr.md#hardware-test)
 
 **Result:** Passed. The console confirmed GNSS and RF acquisition, and the operator confirmed the basic screen worked. [Stage 3T results](../docs/stage-3-zephyr.md#stage-3t-result)
 
