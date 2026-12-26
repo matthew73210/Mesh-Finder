@@ -89,4 +89,4 @@ The radio region, frequency and chip TX power are Kconfig options. Startup and `
 
 ## Stage 8 preparation
 
-`main.c` holds boot, radio, storage, console, export, tracker timing and UI in one file. The planned split moves these into modules without changing behaviour. The working plan is [the main split pathway](Freebuff/MAIN_SPLIT_PLAN.md); the work is tracked in [TODO.md](TODO.md) under Stage 8 and needs operator approval before it starts.
+`main.c` holds boot, radio, storage, console, export, tracker timing and UI in one file. The planned split moves these into modules while preserving behaviour. The operator must approve Stage 8 before work starts. [Main split plan](MAIN_SPLIT_PLAN.md) · [Development checklist](TODO.md)

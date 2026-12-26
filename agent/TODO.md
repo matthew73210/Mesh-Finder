@@ -27,7 +27,7 @@
    - [x] **Stage 6T closed by operator acceptance with field follow-ups.** [Closeout](../docs/stage-6-history.md#stage-6-closeout)
    - [x] **Stage 6.2 results recorded.** Saved fixes passed USB readback. Intermittent acquisition carries into Stage 6.3. [GNSS investigation](../docs/stage-6-gnss.md)
    - [x] **Stage 6.3 native-driver fix and COG confirmed by the operator.** [GNSS retest](../docs/stage-6.3-gnss.md#native-driver-field-result)
-7. [x] Mathematical localisation algorithm from GPS-tagged direct ping replies. [Stage 7 build](../docs/stage-7-localisation.md)
+7. [ ] On-device localisation. The GPS-tagged direct-reply estimator is implemented. Stage 7T field validation remains open. [Stage 7 build](../docs/stage-7-localisation.md)
    - [x] Add Kconfig region, frequency and TX power options, and print firmware version and radio profile in startup and `data`. [ADR-016](DECISIONS.md#adr-016)
    - [x] Add host checks for the tracker model and survey fix age. Run with `tests/host/run.sh`.
    - [x] Clean Stage 6.3 logs; print tracker samples oldest first; show storage errors on screen.
@@ -39,11 +39,11 @@
    - [x] Test the `v0.7.4` no-Bluetooth build on the T096: discover, ping and track without `Random error`. The capture confirmed `diag_log init=0` and active requests; GNSS still lost fix and tracker samples stopped at 5. [Capture](../docs/stage-7-localisation.md#stage-7t-capture-from-v074)
    - [x] Check the `v0.7.4` diagnostic log on hardware: `diag_log init=0`, but 4-byte unaligned records failed writes (`diag_errors=626`), tracker event rows were missing, and `data_end` reported `incomplete`.
    - [x] Fix the `v0.7.4` capture issues: accept every eligible tracker reply (remove the 10 m spacing gate), pad diagnostic records to 4 bytes, complete `data_end` on record counts, remove diagnostic rows from `data`, and add `diag [after_id]` and `clean`. Build the Stage 7 `v0.7.5` UF2. [Build](../docs/stage-7-localisation.md#verification)
-   - [ ] Test the `v0.7.5` build: confirm tracker samples pass 5, `data_end status=ok` without diagnostic rows, `diag_end status=ok` with `diag_log errors=0` and tracker events, records survive reboot, and `clean` empties both stores.
+   - [ ] Test the `v0.7.5` build: confirm tracker samples pass 5, `data_end status=ok` without diagnostic rows, `diag_end status=ok` with `diag_log errors=0` and tracker events, records survive reboot, and `clean` removes prior records from both stores.
    - [ ] If `v0.7.4` GNSS is still weak, build and test a screen/backlight auto-off variant (ZephCore uses 10 s) and an optional CWOUT interference diagnostic. Compare with the screen on, same boot and position. [Remaining candidates](../docs/stage-6.3-gnss.md#possible-issues-and-remedies-after-reference-review)
    - [ ] Recheck tracker ping cadence, on-screen ping events and estimated distance with a fresh fix and two-sided route.
    - [ ] Check whether the HDOP limit of 4 or the walked route blocked the estimate in the field log.
-   - [x] Set the Stage 8 `main.c` split pathway. [Split plan](Freebuff/MAIN_SPLIT_PLAN.md)
+   - [x] Prepare the Stage 8 `main.c` split plan. [Split plan](MAIN_SPLIT_PLAN.md)
    - [ ] Review the fit search and acceptance limits. Host tests showed a wrong `solved` result near a walked-area corner and a second exact solution for points on one circle.
    - [ ] Measure the TX output at the default −9 dBm chip setting, or record it as unverified in the Stage 7T log.
    - [ ] **Stage 7T — test position, distance, bearing and estimate spread against a known repeater.**

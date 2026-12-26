@@ -1,6 +1,6 @@
 # General review · 2026-12-25
 
-Status: historical snapshot. Amendments are tracked in [ISSUE_TRACKER.md](../ISSUE_TRACKER.md) and the main `agent/` documents.
+This is a historical snapshot. See the [issue tracker](../../ISSUE_TRACKER.md) and [shared handoff](../../README.md) for current status.
 
 Scope: repository state, agent documents, firmware sources under `firmware/src`, board files, and build configuration. Read-only review. No build, flash, or test was run.
 

@@ -1,7 +1,8 @@
 # Stage 8 · main.c split pathway
 
-Status: working plan only. Tracked in [TODO.md](../TODO.md) and referenced by [ARCHITECTURE.md](../ARCHITECTURE.md). Do not start until Stage 7T is closed and the operator approves Stage 8.
-Goal: reduce `firmware/src/main.c` (about 2,022 lines) in small, behaviour-preserving steps.
+The [checklist](TODO.md) and [architecture](ARCHITECTURE.md#stage-8-preparation) track this working plan. Start after Stage 7T closes and the operator approves Stage 8.
+
+Reduce `firmware/src/main.c` in small, behaviour-preserving steps.
 Every step must build and keep the existing console output, screen pages and host checks unchanged.
 
 ## Target layout
@@ -22,7 +23,7 @@ Existing pure modules stay as they are: `survey.c`, `discovery.c`, `active.c`, `
 1. **Add firmware/radio profile and version lines** (implemented in firmware `v0.7.0`).
 2. **Make state explicit.** Move state structs into `app_state.h` and pass a pointer to functions. No logic change.
 3. **Move console/export.** Export is the largest self-contained block. Keep the same line formats and `data_end` counts.
-4. **Move trader glue.** Keep the solver in `tracker_position.c`. Move navigation and console lines only.
+4. **Move tracker glue.** Keep the solver in `tracker_position.c`. Move navigation and console lines only.
 5. **Move radio service.** Keep one owner for the exchange and tracker timers. Keep the same lock rules and cooldowns.
 6. **Move field UI.** Keep the page enum, rotation order and hold prompt identical.
 7. **Trim main.c.** Leave only boot, device checks, `ble_console`/`history` init, and the main loop.
