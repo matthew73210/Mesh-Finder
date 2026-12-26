@@ -16,4 +16,4 @@ Consult the pinned [ZephCore reference](agent/REFERENCES.md#zephcore-snapshot) a
 
 Work on one approved stage at a time. Validate changes, update the project state and checklist, and make a descriptive commit before closing a stage. Await user approval before starting the next stage.
 
-Use [agent profiles](agent/profiles/README.md) for optional tool-specific notes. Keep decisions, test results, open issues and the next action in the shared records so the next agent can work from the checkout.
+On your first task in this repository, create an [agent profile](agent/profiles/README.md) if one does not already exist for your agent. A short README linking to the shared instructions is enough. Keep decisions, test results, open issues and the next action in the shared records so the next agent can work from the checkout.
